@@ -114,13 +114,15 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.get("/projects/:id", async (c) => {
     const ctx = c.var.ctx;
     const p = await core.projects.get(ctx, c.req.param("id"));
-    const [reqs, cases, runs, defects, integrations] = await Promise.all([
+    const [reqs, cases, runs, defects, integrations, scans] = await Promise.all([
       core.requirements.list(ctx, p.id),
       core.testCases.list(ctx, { projectId: p.id }),
       core.runs.list(ctx, p.id, 20),
       core.defects.list(ctx, { projectId: p.id }),
       platform.trackers.list(ctx, p.id),
+      platform.security.list(ctx, p.id, 1),
     ]);
+    const scan = scans[0];
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
     const caseRow = (x: TestCase) =>
@@ -146,7 +148,7 @@ export function createConsole(platform: Platform): Hono<Env> {
         <form method="post" action="/console/projects/${p.id}/run" class="card"><div class="grid g2">
           <div><label>Target URL</label><input name="targetUrl" type="url" value="${p.baseUrl ?? ""}"></div>
           <div><label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
-          <p><button>Run ${approved.filter((x) => x.definition.kind === "api").length} approved API tests</button></p></form>
+          <p><button>Run ${approved.filter((x) => x.definition.kind !== "manual").length} approved automated tests</button></p></form>
         ${
           runs.length
             ? html`<table><tr><th>Run</th><th>Status</th><th>Result</th><th>Trigger</th><th>Started</th></tr>
@@ -168,7 +170,25 @@ export function createConsole(platform: Platform): Hono<Env> {
         ${drafts.length ? html` <form class="inline" method="post" action="/console/projects/${p.id}/approve-drafts"><button class="secondary">Approve all ${drafts.length} drafts</button></form>` : ""}</p>
         <table><tr><th>Status</th><th>Priority</th><th>Case</th><th>Type</th><th></th></tr>${[...drafts, ...cases.filter((x) => x.status !== "draft")].map(caseRow)}</table>
 
+        <form method="post" action="/console/projects/${p.id}/ui-tests" class="card"><div class="eyebrow">Write a browser test with AI</div>
+          <label>What should the test check? (include test login details if needed)</label><textarea name="intent" rows="2" required placeholder="Log in as noa/demo, transfer -5 EUR; it must be rejected"></textarea>
+          <label>Start page</label><input name="startPath" value="/" placeholder="/login">
+          <p><button>Explore and record test</button></p></form>
+
         <h2>Defects</h2>${defectTable(defects)}
+
+        <h2>Security</h2>
+        ${
+          scan
+            ? html`<p class="muted">Last scan of <code>${scan.target}</code> at ${scan.createdAt.replace("T", " ").slice(0, 19)} · dependency check: ${scan.summary.dependencyCheck} · <a href="/v1/security-scans/${scan.id}/sarif">SARIF</a></p>
+          <table><tr><th>Severity</th><th>Finding</th><th>Where</th><th>Detail</th></tr>${scan.findings
+            .slice(0, 100)
+            .map(
+              (f) =>
+                html`<tr><td>${statusBadge(f.severity)}</td><td>${f.title}<div class="muted" style="font-size:13px">${f.help ?? ""}</div></td><td><code>${f.file}${f.line ? `:${f.line}` : ""}</code></td><td><code>${f.detail}</code></td></tr>`,
+            )}</table>${scan.findings.length === 0 ? html`<p>No secrets or vulnerable dependencies found.</p>` : ""}`
+            : html`<p class="muted">No scans yet. Run <code>qualvane scan</code> in CI or call <code>scan_security</code> from your agent.</p>`
+        }
 
         <h2>Integrations</h2>
         <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
@@ -243,6 +263,17 @@ export function createConsole(platform: Platform): Hono<Env> {
     if (status !== "approved" && status !== "rejected") return c.text("bad status", 400);
     const tc = await core.testCases.update(c.var.ctx, c.req.param("id"), { status });
     return c.redirect(`/console/projects/${tc.projectId}`);
+  });
+  app.post("/projects/:id/ui-tests", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.generateUiTest(c.var.ctx, c.req.param("id"), {
+      intent: str(b.intent),
+      startPath: opt(b.startPath),
+    });
+    const n = (r.testCase.definition as { steps: unknown[] }).steps.length;
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Recorded "${r.testCase.title}" (${n} steps). Review and approve it below.`)}`,
+    );
   });
   app.post("/projects/:id/run", async (c) => {
     const b = await c.req.parseBody();

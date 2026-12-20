@@ -61,7 +61,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 - [x] Jira Cloud: import stories, post review as comment, two-way defect sync
 - [x] Web console (server-rendered on Hono, Qualvane brand): projects, requirements with scores, case review queue, runs, defects board, evidence
 - [x] Playwright UI test generation from plain-language intent (explore → case → code)
-- [ ] Gitleaks + OSV-Scanner wrappers → SARIF findings
+- [x] Secret scanner (built in, Gitleaks-style rules) + OSV.dev dependency check → SARIF findings
 
 ## 2. Explicit non-goals for phase 1
 

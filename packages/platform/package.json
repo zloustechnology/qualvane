@@ -12,7 +12,8 @@
     "@qualvane/mock": "workspace:*",
     "@qualvane/runner": "workspace:*",
     "zod": "^4.6.7",
-    "@qualvane/integrations": "workspace:*"
+    "@qualvane/integrations": "workspace:*",
+    "@qualvane/scanners": "workspace:*"
   },
   "devDependencies": {
     "@qualvane/demo-bank": "workspace:*"

@@ -165,4 +165,19 @@ CREATE TABLE integrations (
 );
 `,
   },
+  {
+    id: "0003_security_scans",
+    sql: `
+CREATE TABLE security_scans (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  target TEXT NOT NULL,
+  summary JSONB NOT NULL,
+  findings JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX security_scans_project ON security_scans (org_id, project_id, created_at DESC);
+`,
+  },
 ];

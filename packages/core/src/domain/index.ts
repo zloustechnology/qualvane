@@ -330,6 +330,7 @@ export const DefectComment = z.object({
 
 export const EvidenceKind = z.enum([
   "run.completed",
+  "security.scanned",
   "testcase.approved",
   "testcase.rejected",
   "requirement.reviewed",

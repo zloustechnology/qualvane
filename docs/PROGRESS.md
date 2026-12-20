@@ -18,9 +18,27 @@ What works:
 
 Known gaps / next:
 
-- M6 (see MVP_SCOPE): GitHub Issues + Jira sync, web console, Playwright UI test generation, Gitleaks/OSV-Scanner wrappers.
+- M6 done, see the entry below.
 - MCP remote mode (MCP server talking to the REST API with an API key) for shared deployments.
 - Run execution is synchronous in the request; move to the jobs queue before long suites.
 - Synthetic data does not enforce cross-field consistency (e.g. loan `status` vs `daysOverdue`); add rules or LLM-guided generation.
 - API OpenAPI document is hand-maintained for a subset of routes; generate it from zod schemas.
 - Credentials for the system under test are passed per run; add an encrypted secrets store.
+
+## 2026-12-20: milestone M6 and the Qualvane rename
+
+Name is final: **Qualvane**, slogan "Quality at the speed of AI." Package scope `@qualvane/*`, env vars `QUALVANE_*`, CLI `qualvane`, brand values in `packages/core/src/brand.ts`.
+
+What was added:
+
+- **Web console** at `/console` (server-rendered on Hono, Qualvane brand): sign in with an API key, projects, requirement scores and rewrites, test review queue, runs, defect board, evidence, integrations, AI browser tests, security findings.
+- **Jira Cloud and GitHub Issues** two-way sync: defects mirrored out with evidence links, status pulled back (closed there = fixed here, then `verify_defect`), Jira stories imported and reviewed with a comment posted back. Credentials sealed with AES-256-GCM.
+- **AI browser tests**: the UI agent opens the app in Chrome (Playwright), reads the accessibility snapshot, picks one step at a time (role/label/text locators, no CSS), and records a draft test for a plain-language intent. Runs execute UI cases next to API cases; UI failures triage as defect / test needs update / environment. Export writes Playwright specs. Offline it records a smoke test. Demo bank has a web UI at `/app` (noa/demo) with the same negative-transfer bug.
+- **Security scans**: built-in secret scanner (high-signal rules, entropy filter, allow marker `qualvane:allow-secret`, secrets never stored, only redacted) and dependency check against OSV.dev (package-lock, pnpm-lock, requirements.txt). SARIF 2.1.0 output, `qualvane scan` for CI (exit 1 at high+), API scans confined to `QUALVANE_SCAN_ROOT`, MCP tools `scan_security` / `get_security_sarif`, findings on the project page, "new since last scan" count, evidence record per scan.
+- MCP server now has 27 tools (adds `generate_ui_test`, `scan_security`, `get_security_sarif`, `sync_trackers`, `import_jira_stories`).
+
+Known gaps / next:
+
+- UI failure screenshots are captured by the runner but not stored yet (needs object storage).
+- Security findings don't open defects automatically yet; add an "open defect for critical findings" option.
+- Deploy: host the API + console (both qualvane.com and qualvane.ai to the same app); needs Postgres and an Anthropic key in the host's secrets.

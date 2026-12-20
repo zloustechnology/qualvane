@@ -208,6 +208,41 @@ export function createApp(platform: Platform): Hono<Env> {
     c.json({ stopped: await platform.stopMock(c.var.ctx, c.req.param("id")) }),
   );
 
+  // AI UI tests
+  app.post("/v1/projects/:id/ui-tests", async (c) => {
+    const body = z
+      .object({
+        intent: z.string().min(1),
+        startPath: z.string().optional(),
+        targetUrl: z.string().url().optional(),
+        maxSteps: z.number().int().min(1).max(40).optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.generateUiTest(c.var.ctx, c.req.param("id"), body), 201);
+  });
+
+  // Security scans (secrets + dependency vulnerabilities)
+  app.post("/v1/projects/:id/security-scans", async (c) => {
+    const body = z
+      .object({ path: z.string().min(1), dependencies: z.boolean().optional() })
+      .parse(await c.req.json());
+    return c.json(
+      await platform.security.scan(c.var.ctx, c.req.param("id"), body, {
+        allowedRoot: process.env.QUALVANE_SCAN_ROOT ?? null,
+      }),
+      201,
+    );
+  });
+  app.get("/v1/projects/:id/security-scans", async (c) =>
+    c.json(await platform.security.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.get("/v1/security-scans/:id", async (c) =>
+    c.json(await platform.security.get(c.var.ctx, c.req.param("id"))),
+  );
+  app.get("/v1/security-scans/:id/sarif", async (c) =>
+    c.json(await platform.security.sarif(c.var.ctx, c.req.param("id"))),
+  );
+
   // Tracker integrations (Jira, GitHub Issues)
   app.get("/v1/projects/:id/integrations", async (c) =>
     c.json(await platform.trackers.list(c.var.ctx, c.req.param("id"))),

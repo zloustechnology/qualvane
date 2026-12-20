@@ -48,6 +48,7 @@ import {
   performStep,
   snapshot,
 } from "@qualvane/runner";
+import { SecurityScanner } from "./security.js";
 import { TrackerSync } from "./trackers.js";
 
 export interface PlatformConfig {
@@ -90,6 +91,7 @@ export interface RunReport {
 export class Platform {
   readonly mocks = new Map<string, MockServer>();
   readonly trackers: TrackerSync;
+  readonly security: SecurityScanner;
 
   private constructor(
     readonly core: CoreServices,
@@ -102,6 +104,7 @@ export class Platform {
       cfg.fetch ?? fetch,
       cfg.publicUrl,
     );
+    this.security = new SecurityScanner(this, cfg.fetch ?? fetch);
   }
 
   static async create(cfg: PlatformConfig): Promise<Platform> {

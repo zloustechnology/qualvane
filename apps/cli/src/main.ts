@@ -1,7 +1,8 @@
 #!/usr/bin/env -S npx tsx
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { BRAND, type TestCase } from "@qualvane/core";
 import { exportTests } from "@qualvane/runner";
+import { scanDependencies, scanSecrets, toSarif } from "@qualvane/scanners";
 import { Command } from "commander";
 import { ApiClient } from "./client.js";
 
@@ -208,6 +209,46 @@ program
           : `BROKEN at #${v.brokenAt.seq}: ${v.brokenAt.reason}`,
       ),
     );
+  });
+
+program
+  .command("ui-test <projectId> <intent>")
+  .description("let the AI agent explore the app in a browser and record a draft UI test")
+  .option("--start <path>", "page to start on", "/")
+  .option("--target <url>", "app URL (defaults to the project base URL)")
+  .action(async (id: string, intent: string, o: { start: string; target?: string }) => {
+    const r = await api().call("POST", `/v1/projects/${id}/ui-tests`, {
+      intent,
+      startPath: o.start,
+      ...(o.target ? { targetUrl: o.target } : {}),
+    });
+    out(r, () => {
+      console.log(`Draft test ${r.testCase.id}: ${r.testCase.title}${r.complete ? "" : " (smoke only)"}`);
+      for (const s of r.testCase.definition.steps) console.log(`  - ${JSON.stringify(s)}`);
+    });
+  });
+
+program
+  .command("scan [dir]")
+  .description("scan a working tree for leaked secrets and vulnerable dependencies (runs locally)")
+  .option("--sarif <file>", "write SARIF 2.1.0 for GitHub code scanning")
+  .option("--no-deps", "skip the OSV.dev dependency check")
+  .option("--fail-on <severity>", "exit 1 at or above this severity (critical|high|medium|low|none)", "high")
+  .action(async (dir: string | undefined, o: { sarif?: string; deps: boolean; failOn: string }) => {
+    const root = dir ?? ".";
+    const findings = scanSecrets(root);
+    if (o.deps) findings.push(...(await scanDependencies(root)));
+    if (o.sarif) writeFileSync(o.sarif, JSON.stringify(toSarif(findings), null, 2));
+    out(findings, () => {
+      if (findings.length === 0) console.log("No secrets or vulnerable dependencies found.");
+      for (const f of findings)
+        console.log(
+          `${f.severity.toUpperCase().padEnd(8)} ${f.file}${f.line ? `:${f.line}` : ""}  ${f.title}  [${f.detail}]`,
+        );
+    });
+    const order = ["critical", "high", "medium", "low"];
+    const limit = order.indexOf(o.failOn);
+    if (limit >= 0 && findings.some((f) => order.indexOf(f.severity) <= limit)) process.exitCode = 1;
   });
 
 program.parseAsync().catch((e: Error) => {

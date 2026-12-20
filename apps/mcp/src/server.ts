@@ -378,6 +378,49 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
   );
 
   server.registerTool(
+    "generate_ui_test",
+    {
+      description:
+        "Open the app in a real browser and let the UI test agent record a browser test for a plain-language intent (e.g. 'log in as noa/demo and transfer -5; it must be rejected'). Creates a draft test case for approval.",
+      inputSchema: {
+        projectId: z.string(),
+        intent: z.string(),
+        startPath: z.string().optional().describe("Page to start on, e.g. /login"),
+        targetUrl: z.string().optional().describe("Defaults to the project's base URL"),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const r = await platform.generateUiTest(ctx, a.projectId, a);
+        return { testCase: r.testCase, complete: r.complete, transcript: r.transcript };
+      }),
+  );
+
+  server.registerTool(
+    "scan_security",
+    {
+      description:
+        "Scan a local working tree for leaked secrets and known-vulnerable dependencies (OSV.dev). Returns findings by severity; use get_security_sarif for SARIF.",
+      inputSchema: {
+        projectId: z.string(),
+        path: z.string().describe("Directory to scan"),
+        dependencies: z.boolean().optional().describe("Check dependencies against OSV (default true)"),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const s = await platform.security.scan(ctx, a.projectId, a);
+        return { scanId: s.id, summary: s.summary, findings: s.findings.slice(0, 50) };
+      }),
+  );
+
+  server.registerTool(
+    "get_security_sarif",
+    { description: "SARIF 2.1.0 report for a security scan.", inputSchema: { scanId: z.string() } },
+    (a) => safe(() => platform.security.sarif(ctx, a.scanId)),
+  );
+
+  server.registerTool(
     "sync_trackers",
     {
       description:

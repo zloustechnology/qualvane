@@ -87,6 +87,9 @@ importers:
       '@qualvane/runner':
         specifier: workspace:*
         version: link:../../packages/runner
+      '@qualvane/scanners':
+        specifier: workspace:*
+        version: link:../../packages/scanners
       commander:
         specifier: ^15.1.0
         version: 15.1.0
@@ -186,6 +189,9 @@ importers:
       '@qualvane/runner':
         specifier: workspace:*
         version: link:../runner
+      '@qualvane/scanners':
+        specifier: workspace:*
+        version: link:../scanners
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -202,6 +208,12 @@ importers:
       playwright-core:
         specifier: ^1.66.1
         version: 1.66.1
+
+  packages/scanners:
+    dependencies:
+      '@qualvane/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

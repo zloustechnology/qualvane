@@ -4,7 +4,7 @@ import { luhn, mask, maskText } from "./mask.js";
 describe("mask", () => {
   it("redacts emails, bearer tokens, keys and jwts", () => {
     const s = maskText(
-      "mail jane.doe@bank.com Authorization: Bearer abc.def-123 key sk-ant-abcdefghijklmnopqrstuvwx jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl",
+      "mail jane.doe@bank.com Authorization: Bearer abc.def-123 key sk-ant-abcdefghijklmnopqrstuvwx jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl", // qualvane:allow-secret (fake test value)
     );
     expect(s).not.toContain("jane.doe");
     expect(s).toContain("Bearer [REDACTED]");
