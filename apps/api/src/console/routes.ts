@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
-import { BRAND, DEFECT_TRANSITIONS, type DefectStatus, type OrgContext, type TestCase } from "@qualvane/core";
+import {
+  BRAND,
+  DEFECT_TRANSITIONS,
+  type DefectStatus,
+  type OrgContext,
+  type TestCase,
+  UiStep,
+} from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
 
 type Env = { Variables: { ctx: OrgContext } };
@@ -188,6 +196,12 @@ export function createConsole(platform: Platform): Hono<Env> {
           <label>Start page</label><input name="startPath" value="/" placeholder="/login">
           <p><button>Explore and record test</button></p></form>
 
+        <form method="post" action="/console/projects/${p.id}/accessibility" class="card"><div class="eyebrow">Check accessibility (WCAG 2.2 AA)</div>
+          <label>Pages, one per line</label><textarea name="pages" rows="2" required placeholder="/
+/login"></textarea>
+          <label>Sign-in steps first (optional, JSON list of browser steps)</label><textarea name="setup" rows="2" placeholder='[{"action":"goto","value":"/login"},{"action":"fill","label":"Username","value":"test-user"}]'></textarea>
+          <p><button>Check pages</button></p></form>
+
         <h2>Defects</h2>${defectTable(defects)}
 
         <h2>Security</h2>
@@ -313,6 +327,27 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.post("/requirements/:id/review", async (c) => {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/accessibility", async (c) => {
+    const b = await c.req.parseBody();
+    const pages = str(b.pages)
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const setupText = opt(b.setup);
+    let setup: UiStep[] | undefined;
+    try {
+      setup = setupText ? z.array(UiStep).parse(JSON.parse(setupText)) : undefined;
+    } catch {
+      return c.redirect(
+        `/console/projects/${c.req.param("id")}?m=${encodeURIComponent("Sign-in steps must be a JSON list of browser steps.")}`,
+      );
+    }
+    const r = await platform.checkAccessibility(c.var.ctx, c.req.param("id"), { pages, setup });
+    const msg = r.violations.length
+      ? `${r.violations.length} accessibility issue type(s) found: ${[...new Set(r.violations.map((v) => `${v.rule} (${v.impact})`))].join(", ")}. A draft accessibility test was added below.`
+      : "No WCAG violations found. A draft accessibility test was added below.";
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
   });
   app.post("/projects/:id/changes", async (c) => {
     const b = await c.req.parseBody();

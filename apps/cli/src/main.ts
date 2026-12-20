@@ -240,6 +240,25 @@ program
   });
 
 program
+  .command("a11y <projectId> <pages...>")
+  .description("check pages for WCAG 2.2 AA barriers (axe-core) and save a draft accessibility test")
+  .option("--setup <file>", "JSON file with browser steps to run first (e.g. sign in)")
+  .option("--fail-on <impact>", "minor|moderate|serious|critical", "serious")
+  .action(async (id: string, pages: string[], o: { setup?: string; failOn: string }) => {
+    const r = await api().call("POST", `/v1/projects/${id}/accessibility`, {
+      pages,
+      failOn: o.failOn,
+      ...(o.setup ? { setup: JSON.parse(readFileSync(o.setup, "utf8")) } : {}),
+    });
+    out(r, () => {
+      if (!r.violations.length) console.log("No WCAG violations found.");
+      for (const v of r.violations)
+        console.log(`${v.impact.padEnd(9)} ${v.page}  ${v.rule}: ${v.help} (${v.targets.length})`);
+    });
+    if (r.status !== "passed") process.exitCode = 1;
+  });
+
+program
   .command("ui-test <projectId> <intent>")
   .description("let the AI agent explore the app in a browser and record a draft UI test")
   .option("--start <path>", "page to start on", "/")

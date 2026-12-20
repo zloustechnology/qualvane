@@ -10,7 +10,9 @@ import {
 import { z } from "zod";
 
 export interface TriageInput {
-  testCase: Pick<TestCase, "id" | "title" | "intent" | "priority" | "tags">;
+  testCase: Pick<TestCase, "id" | "title" | "intent" | "priority" | "tags"> & {
+    definition?: TestCase["definition"];
+  };
   status: "failed" | "error";
   logs: StepLog[];
   /** Result of an immediate retry, if one was made. */
@@ -37,6 +39,15 @@ export function triageByRules(input: TriageInput): TriageDecision {
     return {
       category: "environment",
       reason: `Could not reach the system under test (${last.error.split(" (")[0]}).`,
+    };
+  }
+  if (input.testCase.definition?.kind === "a11y" && input.status === "failed") {
+    const rules = input.logs.flatMap((l) =>
+      l.assertions.filter((a) => !a.ok).map((a) => a.name.split(" ")[0]),
+    );
+    return {
+      category: "product_defect",
+      reason: `Accessibility barriers (WCAG): ${[...new Set(rules)].join(", ")}.`,
     };
   }
   if (last?.request.method === "UI") return triageUi(input, last);
