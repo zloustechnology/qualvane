@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import type { UiStep } from "@qualvane/core";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { allowRequestInSafeMode, type UiStep } from "@qualvane/core";
+import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "playwright-core";
 
 /** Finds a Chrome/Chromium binary: CHROME_PATH, then common install locations. */
 export function findChrome(): string | null {
@@ -20,6 +20,23 @@ export async function launchBrowser(): Promise<Browser> {
   const executablePath = findChrome();
   if (!executablePath) throw new Error("No Chrome found. Install Chrome or set CHROME_PATH.");
   return chromium.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
+}
+
+/**
+ * Safe mode backstop: aborts every request from the page that could change data (anything but
+ * GET/HEAD/OPTIONS, except sign-in calls), including calls to other hosts such as Supabase or Firebase.
+ * Returns the live list of blocked requests ("POST https://…").
+ */
+export async function blockWrites(context: BrowserContext): Promise<string[]> {
+  const blocked: string[] = [];
+  await context.route("**/*", (route) => {
+    const req = route.request();
+    if (allowRequestInSafeMode(req.method(), req.url())) return route.continue();
+    const u = new URL(req.url());
+    blocked.push(`${req.method()} ${u.origin}${u.pathname}`);
+    return route.abort("blockedbyclient");
+  });
+  return blocked;
 }
 
 type Role = Parameters<Page["getByRole"]>[0];

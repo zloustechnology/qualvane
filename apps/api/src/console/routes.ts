@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
   BRAND,
+  checkReadOnly,
   DEFECT_TRANSITIONS,
   type DefectStatus,
   type OrgContext,
@@ -76,6 +77,7 @@ export function createConsole(
         </table>
         <h2>New project</h2><form method="post" action="/console/projects" class="card">
         <div class="grid g2"><div><label>Name</label><input name="name" required></div><div><label>Base URL of the app under test</label><input name="baseUrl" type="url" placeholder="https://staging.example.com"></div></div>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="safeMode" value="1" style="width:auto"> Safe mode: read-only (only view pages, read data and sign in; for apps connected to real data)</label>
         <label>OpenAPI spec (YAML or JSON, optional)</label><textarea name="openapi" rows="6" placeholder="openapi: 3.0.3 ..."></textarea>
         <p><button>Create project</button></p></form>`,
         c.req.query("m"),
@@ -88,8 +90,17 @@ export function createConsole(
       name: str(b.name),
       ...(opt(b.baseUrl) ? { baseUrl: str(b.baseUrl) } : {}),
       ...(opt(b.openapi) ? { openapi: str(b.openapi) } : {}),
+      ...(b.safeMode ? { safeMode: true } : {}),
     });
     return c.redirect(`/console/projects/${p.id}`);
+  });
+  app.post("/projects/:id/safe-mode", async (c) => {
+    const b = await c.req.parseBody();
+    const on = str(b.on) === "1";
+    const p = await platform.setSafeMode(c.var.ctx, c.req.param("id"), on);
+    return c.redirect(
+      `/console/projects/${p.id}?m=${encodeURIComponent(on ? "Safe mode is on: only read-only tests and sign-in will run." : "Safe mode is off.")}`,
+    );
   });
 
   app.get("/projects/:id", async (c) => {
@@ -120,7 +131,7 @@ export function createConsole(
     return c.html(
       page(
         p.name,
-        html`<p class="eyebrow">Project</p><h1>${p.name}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"} · <a href="/console/projects/${p.id}/learn">Learn stories, code and existing tests</a></p>
+        html`<p class="eyebrow">Project</p><h1>${p.name}${p.safeMode ? html` <span class="badge pass" title="Only tests that view pages, read data or sign in will run">Safe mode: read-only</span>` : ""}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"} · <a href="/console/projects/${p.id}/learn">Learn stories, code and existing tests</a></p>
         <div class="grid g4">
           <div class="card"><div class="eyebrow">Requirements</div><div class="stat">${reqs.length}</div></div>
           <div class="card"><div class="eyebrow">Approved tests</div><div class="stat">${approved.length}</div></div>
@@ -129,10 +140,22 @@ export function createConsole(
         </div>
 
         <h2>Run tests</h2>
+        <form method="post" action="/console/projects/${p.id}/safe-mode" class="card"><div class="eyebrow">Safe mode (read-only)</div>
+          <p class="muted">${
+            p.safeMode
+              ? "On. Only tests that open pages, read data or sign in will run. Tests that would create, change or delete data are skipped, and the browser blocks any write the app still tries."
+              : "Off. Turn it on when this app is connected to real data, so tests can only view pages and sign in."
+          }</p>
+          <input type="hidden" name="on" value="${p.safeMode ? "0" : "1"}">
+          <p><button class="${p.safeMode ? "secondary" : ""}">${p.safeMode ? "Turn safe mode off" : "Turn safe mode on"}</button></p></form>
         <form method="post" action="/console/projects/${p.id}/run" class="card"><div class="grid g2">
           <div><label>Target URL</label><input name="targetUrl" type="url" value="${p.baseUrl ?? ""}"></div>
           <div><label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
-          <p><button>Run ${approved.filter((x) => x.definition.kind !== "manual").length} approved automated tests</button></p></form>
+          <p><button>Run ${approved.filter((x) => x.definition.kind !== "manual").length} approved automated tests</button>${
+            p.safeMode
+              ? html` <span class="muted">${approved.filter((x) => x.definition.kind !== "manual" && !checkReadOnly(x.definition).readOnly).length} would change data and will be skipped</span>`
+              : ""
+          }</p></form>
         ${
           runs.length
             ? html`<table><tr><th>Run</th><th>Status</th><th>Result</th><th>Trigger</th><th>Started</th></tr>
@@ -572,12 +595,13 @@ export function createConsole(
         html`<p class="eyebrow"><a href="/console/projects/${run.projectId}">Project</a> / Run</p><h1>Run ${statusBadge(run.status)}</h1>
         <p class="muted"><code>${run.id}</code> against <code>${run.targetUrl}</code> · ${run.trigger} · ${run.startedAt.replace("T", " ").slice(0, 19)}</p>
         <div class="grid g4">${(["total", "passed", "failed", "errored"] as const).map((k) => html`<div class="card"><div class="eyebrow">${k}</div><div class="stat">${run.summary[k]}</div></div>`)}</div>
+        ${run.summary.skipped ? html`<p class="flash">Safe mode skipped ${run.summary.skipped} test${run.summary.skipped === 1 ? "" : "s"} that would change data. They are marked below.</p>` : ""}
         <table><tr><th>Result</th><th>Test</th><th>Triage</th><th>Defect</th></tr>
         ${results.map(
           (
             r,
           ) => html`<tr><td>${statusBadge(r.status)}${r.attempts > 1 ? html` <span class="muted">(${r.attempts} tries)</span>` : ""}</td>
-          <td>${titles.get(r.testCaseId) ?? r.testCaseId}<details><summary class="muted">steps</summary>${r.logs.map(
+          <td>${titles.get(r.testCaseId) ?? r.testCaseId}${r.status === "skipped" ? html`<div class="muted" style="font-size:13px">${(r.logs.at(-1)?.error ?? "").replace(/^SafeMode\w+: /, "Safe mode: ")}</div>` : ""}<details><summary class="muted">steps</summary>${r.logs.map(
             (l) =>
               html`<pre>${l.request.method} ${l.request.url}${l.request.body !== undefined ? `\n${JSON.stringify(l.request.body, null, 2)}` : ""}\n→ ${l.response ? `${l.response.status} (${l.response.durationMs} ms)\n${JSON.stringify(l.response.body, null, 2)?.slice(0, 2000)}` : l.error}\n${l.assertions.map((a) => `${a.ok ? "✓" : "✗"} ${a.name}: expected ${JSON.stringify(a.expected)}, got ${JSON.stringify(a.actual)}`).join("\n")}</pre>`,
           )}</details></td>

@@ -109,12 +109,15 @@ export class SecurityScanner {
     const baseUrl = input.targetUrl ?? project.baseUrl;
     if (!baseUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
     const operations = project.openapi
-      ? listOperations(parseOpenApi(project.openapi)).map((o) => ({
-          method: o.method,
-          path: o.path,
-          requiresAuth: o.requiresAuth,
-          hasBody: !!o.requestBody,
-        }))
+      ? listOperations(parseOpenApi(project.openapi))
+          .map((o) => ({
+            method: o.method,
+            path: o.path,
+            requiresAuth: o.requiresAuth,
+            hasBody: !!o.requestBody,
+          }))
+          // Safe mode: only read operations are probed, so the scan never creates or changes data.
+          .filter((o) => !project.safeMode || ["GET", "HEAD", "OPTIONS"].includes(o.method.toUpperCase()))
       : [];
     const findings = await checkRunningApp({
       baseUrl,
@@ -124,7 +127,8 @@ export class SecurityScanner {
       pages: input.pages ?? ["/"],
       fetch: this.fetch,
     });
-    return this.store(ctx, projectId, baseUrl, findings, input.otherAuthHeader ? "app (2 users)" : "app");
+    const label = `${input.otherAuthHeader ? "app (2 users)" : "app"}${project.safeMode ? ", safe mode" : ""}`;
+    return this.store(ctx, projectId, baseUrl, findings, label);
   }
 
   private async store(

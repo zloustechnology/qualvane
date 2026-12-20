@@ -1,6 +1,6 @@
 import { mask, type ResultStatus, type StepLog, sha256, type UiTestDefinition } from "@qualvane/core";
 import type { Browser } from "playwright-core";
-import { describeStep, launchBrowser, performStep } from "./browser.js";
+import { blockWrites, describeStep, launchBrowser, performStep } from "./browser.js";
 import type { ExecuteResult } from "./execute.js";
 
 export interface UiExecuteOptions {
@@ -9,6 +9,8 @@ export interface UiExecuteOptions {
   timeoutMs?: number;
   /** Capture a PNG screenshot on failure (base64 in the log). Default true. */
   screenshotOnFailure?: boolean;
+  /** Safe mode: block any request that could change data and report the test as skipped if one is tried. */
+  readOnly?: boolean;
 }
 
 /** Runs a UI test in a fresh browser context. Stops at the first failing step. */
@@ -19,6 +21,7 @@ export async function executeUiTest(
   const own = !opts.browser;
   const browser = opts.browser ?? (await launchBrowser());
   const context = await browser.newContext();
+  const blocked = opts.readOnly ? await blockWrites(context) : null;
   const page = await context.newPage();
   const logs: StepLog[] = [];
   const started = performance.now();
@@ -80,11 +83,32 @@ export async function executeUiTest(
     await context.close();
     if (own) await browser.close();
   }
+  if (blocked?.length) return safeModeStop(blocked, logs, started);
   return {
     status,
     durationMs: Math.round(performance.now() - started),
     logs,
     failureSignature: signature,
     ...(screenshot ? { screenshot } : {}),
+  };
+}
+
+/** Result for a test that tried to change data while safe mode was on: skipped, with what was blocked. */
+export function safeModeStop(blocked: string[], logs: StepLog[], started: number): ExecuteResult {
+  const unique = [...new Set(blocked)];
+  return {
+    status: "skipped",
+    durationMs: Math.round(performance.now() - started),
+    logs: [
+      ...logs,
+      {
+        step: "safe mode",
+        request: { method: "UI", url: unique[0]?.split(" ")[1] ?? "", headers: {} },
+        response: null,
+        assertions: [],
+        error: `SafeModeBlocked: the page tried to change data and safe mode stopped it: ${unique.slice(0, 5).join(", ")}`,
+      },
+    ],
+    failureSignature: null,
   };
 }

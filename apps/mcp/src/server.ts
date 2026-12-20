@@ -93,12 +93,30 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
         name: z.string(),
         baseUrl: z.string().url().optional(),
         openapi: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
+        safeMode: z
+          .boolean()
+          .optional()
+          .describe("Read-only safe mode: only tests that view pages, read data or sign in will run"),
       },
     },
     (a) =>
       safe(async () => {
         const p = await platform.createProject(ctx, a);
-        return { id: p.id, name: p.name, baseUrl: p.baseUrl, hasOpenApi: !!p.openapi };
+        return { id: p.id, name: p.name, baseUrl: p.baseUrl, hasOpenApi: !!p.openapi, safeMode: p.safeMode };
+      }),
+  );
+
+  server.registerTool(
+    "set_safe_mode",
+    {
+      description:
+        "Turn read-only safe mode on or off for a project. Use it when the app under test is connected to real data: with it on, runs skip any test that would create, change or delete data, and the browser blocks writes (sign-in is allowed).",
+      inputSchema: { projectId: z.string(), on: z.boolean() },
+    },
+    (a) =>
+      safe(async () => {
+        const p = await platform.setSafeMode(ctx, a.projectId, a.on);
+        return { id: p.id, safeMode: p.safeMode };
       }),
   );
 

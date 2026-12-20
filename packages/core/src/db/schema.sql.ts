@@ -328,4 +328,8 @@ CREATE TABLE repos (
 CREATE INDEX repos_org ON repos (org_id, project_id);
 `,
   },
+  {
+    id: "0010_safe_mode",
+    sql: `ALTER TABLE projects ADD COLUMN safe_mode BOOLEAN NOT NULL DEFAULT false;`,
+  },
 ];

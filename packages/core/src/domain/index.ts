@@ -36,6 +36,11 @@ export const Project = z.object({
   name: z.string().min(1),
   baseUrl: z.string().url().nullable(),
   openapi: z.unknown().nullable(),
+  /**
+   * Read-only safe mode for apps wired to real data: only tests that view pages, read data or sign in
+   * run; anything that would create, change or delete data is skipped, and the browser blocks writes.
+   */
+  safeMode: z.boolean().default(false),
   createdAt: z.string(),
 });
 export type Project = z.infer<typeof Project>;
@@ -43,6 +48,7 @@ export type Project = z.infer<typeof Project>;
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
   baseUrl: z.string().url().optional(),
+  safeMode: z.boolean().optional(),
 });
 
 // ---------- Requirements ----------
@@ -294,7 +300,14 @@ export const Run = z.object({
   trigger: RunTrigger,
   status: RunStatus,
   targetUrl: z.string(),
-  summary: z.object({ total: z.number(), passed: z.number(), failed: z.number(), errored: z.number() }),
+  summary: z.object({
+    total: z.number(),
+    passed: z.number(),
+    failed: z.number(),
+    errored: z.number(),
+    /** Tests not run, e.g. because safe mode stopped them from changing data. */
+    skipped: z.number().optional(),
+  }),
   startedAt: z.string(),
   finishedAt: z.string().nullable(),
 });
@@ -397,6 +410,7 @@ export const DefectComment = z.object({
 export const EvidenceKind = z.enum([
   "access.changed",
   "change.reviewed",
+  "project.safe_mode",
   "repo.indexed",
   "requirements.imported",
   "tests.imported",
