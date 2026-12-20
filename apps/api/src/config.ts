@@ -60,3 +60,8 @@ export async function bootstrapIfEmpty(platform: Platform, env: Env = process.en
   const key = await platform.core.orgs.createApiKey(org.id, "bootstrap-admin", ["admin"]);
   return key.key;
 }
+
+/** Private by default: outside production only this computer can reach the app. HOST overrides. */
+export function listenHost(env: Env = process.env): string {
+  return env.HOST || (env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+}

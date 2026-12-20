@@ -1,11 +1,12 @@
 import { serve } from "@hono/node-server";
 import { BRAND } from "@qualvane/core";
 import { createApp } from "./app.js";
-import { bootstrapIfEmpty, platformFromEnv } from "./config.js";
+import { bootstrapIfEmpty, listenHost, platformFromEnv } from "./config.js";
 
 const platform = await platformFromEnv();
 const key = await bootstrapIfEmpty(platform);
 const port = Number(process.env.PORT ?? 4000);
+const hostname = listenHost();
 // The API process also runs a background worker unless QUALVANE_WORKER=0 (then run `pnpm --filter @qualvane/api worker`).
 const worker = process.env.QUALVANE_WORKER === "0" ? null : platform.createWorker();
 worker?.start(Number(process.env.QUALVANE_WORKER_POLL_MS ?? 5000));
@@ -22,9 +23,12 @@ serve(
         .filter(Boolean),
     }).fetch,
     port,
+    hostname,
   },
   (info) => {
-    console.log(`${BRAND.name} API on http://localhost:${info.port} (LLM: ${platform.llm.llm.name})`);
+    console.log(
+      `${BRAND.name} on http://localhost:${info.port} (${hostname === "127.0.0.1" ? "only this computer" : `listening on ${hostname}`}; LLM: ${platform.llm.llm.name})`,
+    );
     if (key) console.log(`First start: admin API key (shown once, store it safely):\n  ${key}`);
   },
 );
