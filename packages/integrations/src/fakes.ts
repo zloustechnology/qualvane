@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noAssignInExpressions: compact route matching in a test fake
 import type { Fetch } from "./types.js";
 
 /** In-memory GitHub Issues + Jira Cloud fakes for tests and demos (only the endpoints the adapters use). */
@@ -88,9 +89,8 @@ export function createFakeTrackers() {
         });
       }
       if ((m = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/comment$/.exec(p))) {
-        const i =
-          jira.get(m[1]!) ??
-          (jira.set(m[1]!, { summary: "", status: "new", comments: [], type: "Story" }), jira.get(m[1]!)!);
+        if (!jira.has(m[1]!)) jira.set(m[1]!, { summary: "", status: "new", comments: [], type: "Story" });
+        const i = jira.get(m[1]!)!;
         i.comments.push(JSON.stringify(body.body));
         return json(201, {});
       }

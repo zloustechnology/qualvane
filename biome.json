@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/out", "!**/.data"]
+    "includes": ["**", "!**/out", "!**/.data", "!**/*.svg"]
   },
   "formatter": {
     "enabled": true,
