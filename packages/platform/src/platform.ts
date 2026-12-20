@@ -1,10 +1,12 @@
 import {
   designCasesFromOpenApi,
   designCasesWithLlm,
+  exploreUiTest,
   reviewRequirement,
   scenariosToCases,
   suggestSeverity,
   triageFailure,
+  uiCaseFrom,
   writeDefectReport,
 } from "@vlayer/agents";
 import {
@@ -36,7 +38,16 @@ import {
   startMockServer,
   type TestDataRequest,
 } from "@vlayer/mock";
-import { executeApiTest, exportTests } from "@vlayer/runner";
+import type { Browser } from "@vlayer/runner";
+import {
+  executeApiTest,
+  executeUiTest,
+  exportTests,
+  exportUiTests,
+  launchBrowser,
+  performStep,
+  snapshot,
+} from "@vlayer/runner";
 import { TrackerSync } from "./trackers.js";
 
 export interface PlatformConfig {
@@ -236,7 +247,7 @@ export class Platform {
         tag: input.tag,
       });
     }
-    cases = cases.filter((c) => c.definition.kind === "api");
+    cases = cases.filter((c) => c.definition.kind === "api" || c.definition.kind === "ui");
 
     const previous = (await this.core.runs.list(ctx, project.id, 1))[0];
     const prevResults = previous ? await this.core.runs.results(ctx, previous.id) : [];
@@ -247,64 +258,70 @@ export class Platform {
     const results: RunResult[] = [];
     const defects: RunReport["defects"] = [];
 
-    for (const tc of cases) {
-      if (tc.definition.kind !== "api") continue;
-      const exec = () =>
-        executeApiTest(tc.definition as Extract<TestCase["definition"], { kind: "api" }>, {
-          baseUrl: targetUrl,
-          headers,
-        });
-      let r = await exec();
-      let attempts = 1;
-      let retryStatus: "passed" | "failed" | "error" | null = null;
-      if (r.status !== "passed" && input.retryFailures !== false) {
-        const again = await exec();
-        attempts = 2;
-        retryStatus = again.status === "skipped" ? null : again.status;
-        if (again.status === "passed") r = { ...r }; // keep first failure logs as evidence of flakiness
-      }
-      let triage: RunResult["triage"] = null;
-      if (r.status === "failed" || r.status === "error") {
-        triage = await triageFailure(
-          this.llm,
-          {
-            testCase: tc,
-            status: r.status,
-            logs: r.logs,
-            retryStatus,
-            passedPreviously: prevPassed.has(tc.id),
-          },
-          ctx.orgId,
-        );
-      }
-      const finalStatus = retryStatus === "passed" ? "passed" : r.status;
-      let result = await this.core.runs.addResult(ctx, {
-        runId: run.id,
-        testCaseId: tc.id,
-        status: finalStatus,
-        attempts,
-        durationMs: r.durationMs,
-        logs: r.logs,
-        failureSignature: r.failureSignature,
-        triage,
-        defectId: null,
-      });
-      if (triage?.category === "product_defect" && r.failureSignature) {
-        const report = writeDefectReport(tc, r.logs, triage);
-        const d = await this.core.defects.report(ctx, {
-          projectId: project.id,
-          ...report,
-          severity: suggestSeverity(tc, triage),
-          signature: r.failureSignature,
+    let browser: Browser | null = null;
+    try {
+      for (const tc of cases) {
+        const def = tc.definition;
+        if (def.kind === "manual") continue;
+        if (def.kind === "ui" && !browser) browser = await launchBrowser();
+        const exec = () =>
+          def.kind === "ui"
+            ? executeUiTest(def, { baseUrl: targetUrl, browser: browser!, screenshotOnFailure: false })
+            : executeApiTest(def, { baseUrl: targetUrl, headers });
+        let r = await exec();
+        let attempts = 1;
+        let retryStatus: "passed" | "failed" | "error" | null = null;
+        if (r.status !== "passed" && input.retryFailures !== false) {
+          const again = await exec();
+          attempts = 2;
+          retryStatus = again.status === "skipped" ? null : again.status;
+          if (again.status === "passed") r = { ...r }; // keep first failure logs as evidence of flakiness
+        }
+        let triage: RunResult["triage"] = null;
+        if (r.status === "failed" || r.status === "error") {
+          triage = await triageFailure(
+            this.llm,
+            {
+              testCase: tc,
+              status: r.status,
+              logs: r.logs,
+              retryStatus,
+              passedPreviously: prevPassed.has(tc.id),
+            },
+            ctx.orgId,
+          );
+        }
+        const finalStatus = retryStatus === "passed" ? "passed" : r.status;
+        let result = await this.core.runs.addResult(ctx, {
+          runId: run.id,
           testCaseId: tc.id,
+          status: finalStatus,
+          attempts,
+          durationMs: r.durationMs,
+          logs: r.logs,
+          failureSignature: r.failureSignature,
+          triage,
+          defectId: null,
         });
-        const i = defects.findIndex((x) => x.defect.id === d.defect.id);
-        if (i >= 0) defects[i] = { defect: d.defect, created: defects[i]!.created || d.created };
-        else defects.push(d);
-        await this.core.runs.setResultDefect(ctx, result.id, d.defect.id);
-        result = { ...result, defectId: d.defect.id };
+        if (triage?.category === "product_defect" && r.failureSignature) {
+          const report = writeDefectReport(tc, r.logs, triage);
+          const d = await this.core.defects.report(ctx, {
+            projectId: project.id,
+            ...report,
+            severity: suggestSeverity(tc, triage),
+            signature: r.failureSignature,
+            testCaseId: tc.id,
+          });
+          const i = defects.findIndex((x) => x.defect.id === d.defect.id);
+          if (i >= 0) defects[i] = { defect: d.defect, created: defects[i]!.created || d.created };
+          else defects.push(d);
+          await this.core.runs.setResultDefect(ctx, result.id, d.defect.id);
+          result = { ...result, defectId: d.defect.id };
+        }
+        results.push(result);
       }
-      results.push(result);
+    } finally {
+      await browser?.close();
     }
 
     for (const d of defects) {
@@ -393,9 +410,60 @@ export class Platform {
   // ---------------- export, data, mocks ----------------
 
   async exportTests(ctx: OrgContext, projectId: string, outDir: string): Promise<string[]> {
-    const cases = await this.core.testCases.list(ctx, { projectId, status: "approved", type: "api" });
-    if (cases.length === 0) throw new ValidationError("no approved API test cases to export");
-    return exportTests(cases, outDir);
+    const approved = await this.core.testCases.list(ctx, { projectId, status: "approved" });
+    const api = approved.filter((c) => c.definition.kind === "api");
+    const ui = approved.filter((c) => c.definition.kind === "ui");
+    if (api.length + ui.length === 0) throw new ValidationError("no approved API or UI test cases to export");
+    const files = api.length ? await exportTests(api, outDir) : [];
+    if (ui.length) files.push(...(await exportUiTests(ui, `${outDir}/ui`)));
+    return files;
+  }
+
+  /**
+   * The UI test agent explores the running app in a real browser and records a draft test for
+   * the intent ("log in as noa/demo and transfer -5; it must be rejected"). A person approves it.
+   */
+  async generateUiTest(
+    ctx: OrgContext,
+    projectId: string,
+    input: {
+      intent: string;
+      startPath?: string | undefined;
+      targetUrl?: string | undefined;
+      maxSteps?: number;
+    },
+  ): Promise<{ testCase: TestCase; transcript: unknown[]; complete: boolean }> {
+    requireScope(ctx, "write");
+    const project = await this.core.projects.get(ctx, projectId);
+    const baseUrl = input.targetUrl ?? project.baseUrl;
+    if (!baseUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
+    if (!input.intent?.trim()) throw new ValidationError("intent is required");
+    const browser = await launchBrowser();
+    try {
+      const page = await (await browser.newContext()).newPage();
+      const r = await exploreUiTest(
+        this.llm,
+        { snapshot: () => snapshot(page), perform: (s) => performStep(page, baseUrl, s, 6000) },
+        {
+          intent: input.intent,
+          ...(input.startPath ? { startPath: input.startPath } : {}),
+          ...(input.maxSteps ? { maxSteps: input.maxSteps } : {}),
+          orgId: ctx.orgId,
+        },
+      );
+      const [tc] = await this.core.testCases.createMany(ctx, [uiCaseFrom(projectId, input.intent, r)]);
+      await this.core.evidence.append(ctx, "ai.decision", tc!.id, {
+        decision: "ui_test.generated",
+        projectId,
+        intent: input.intent,
+        steps: r.definition.steps.length,
+        complete: r.complete,
+        model: this.llm.llm.name,
+      });
+      return { testCase: tc!, transcript: r.transcript, complete: r.complete };
+    } finally {
+      await browser.close();
+    }
   }
 
   generateTestData(req: TestDataRequest): unknown[] {

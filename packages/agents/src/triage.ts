@@ -39,6 +39,7 @@ export function triageByRules(input: TriageInput): TriageDecision {
       reason: `Could not reach the system under test (${last.error.split(" (")[0]}).`,
     };
   }
+  if (last?.request.method === "UI") return triageUi(input, last);
   const status = last?.response?.status;
   if (status !== undefined && (status === 502 || status === 503 || status === 504)) {
     return { category: "environment", reason: `Gateway/availability error ${status} from the environment.` };
@@ -81,6 +82,26 @@ export function triageByRules(input: TriageInput): TriageDecision {
     };
   }
   return { category: "unknown", reason: "No rule matched." };
+}
+
+/** UI failures: unreachable page = environment; element missing = test needs update; failed expectation = defect. */
+function triageUi(input: TriageInput, last: StepLog): TriageDecision {
+  if (last.error && /net::ERR_|ECONNREFUSED|Timeout.*goto/i.test(last.error)) {
+    return { category: "environment", reason: "Could not open the application in the browser." };
+  }
+  if (last.error) {
+    return {
+      category: input.passedPreviously ? "product_defect" : "test_needs_update",
+      reason: input.passedPreviously
+        ? `A screen element the flow depends on is gone (${last.step}).`
+        : `The test could not find an element (${last.step}); the screen may have changed on purpose.`,
+    };
+  }
+  const failed = last.assertions.find((a) => !a.ok);
+  return {
+    category: "product_defect",
+    reason: `The screen did not show the expected result (${failed?.name ?? last.step}).`,
+  };
 }
 
 const LlmTriage = z.object({
@@ -139,6 +160,7 @@ export function writeDefectReport(
   const failed = last?.assertions.filter((a) => !a.ok) ?? [];
   const steps = logs.map((l, i) => {
     const body = l.request.body === undefined ? "" : ` with body ${JSON.stringify(l.request.body)}`;
+    if (l.request.method === "UI") return `${i + 1}. ${l.step}`;
     return `${i + 1}. ${l.request.method} ${l.request.url}${body}`;
   });
   const expected = failed.length

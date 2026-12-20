@@ -101,7 +101,15 @@ export type RequirementReview = z.infer<typeof RequirementReview>;
 
 // ---------- Test cases ----------
 
-export const TestType = z.enum(["functional", "api", "performance", "security", "accessibility", "uat"]);
+export const TestType = z.enum([
+  "functional",
+  "api",
+  "ui",
+  "performance",
+  "security",
+  "accessibility",
+  "uat",
+]);
 export const TestCaseStatus = z.enum(["draft", "approved", "rejected", "retired"]);
 export type TestCaseStatus = z.infer<typeof TestCaseStatus>;
 
@@ -135,12 +143,50 @@ export const ApiTestDefinition = z.object({
 });
 export type ApiTestDefinition = z.infer<typeof ApiTestDefinition>;
 
+/** One browser action or assertion. Locators are role/label/text based so tests survive markup changes. */
+export const UiStep = z.object({
+  action: z.enum([
+    "goto",
+    "click",
+    "fill",
+    "select",
+    "check",
+    "press",
+    "expectVisible",
+    "expectText",
+    "expectUrl",
+    "expectNotVisible",
+  ]),
+  /** ARIA role for getByRole, e.g. button, link, heading, textbox, combobox, checkbox, row, cell */
+  role: z.string().optional(),
+  /** Accessible name for the role locator */
+  name: z.string().optional(),
+  /** Form label for getByLabel (fill/select/check) */
+  label: z.string().optional(),
+  /** Visible text for getByText, or expected text for expectText */
+  text: z.string().optional(),
+  /** Value to fill/select, key to press, path for goto, or URL substring for expectUrl */
+  value: z.string().optional(),
+  note: z.string().optional(),
+});
+export type UiStep = z.infer<typeof UiStep>;
+
+export const UiTestDefinition = z.object({
+  kind: z.literal("ui"),
+  steps: z.array(UiStep).min(1),
+});
+export type UiTestDefinition = z.infer<typeof UiTestDefinition>;
+
 export const ManualTestDefinition = z.object({
   kind: z.literal("manual"),
   scenario: GherkinScenario,
 });
 
-export const TestDefinition = z.discriminatedUnion("kind", [ApiTestDefinition, ManualTestDefinition]);
+export const TestDefinition = z.discriminatedUnion("kind", [
+  ApiTestDefinition,
+  UiTestDefinition,
+  ManualTestDefinition,
+]);
 export type TestDefinition = z.infer<typeof TestDefinition>;
 
 export const TestCase = z.object({

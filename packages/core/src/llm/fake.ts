@@ -17,6 +17,10 @@ export class FakeLLM implements LLM {
     return this;
   }
 
+  handles(purpose: string): boolean {
+    return this.handlers.has(purpose);
+  }
+
   async generate<S extends z.ZodType>(req: GenerateRequest<S>): Promise<GenerateResult<z.infer<S>>> {
     this.calls.push(req);
     const h = this.handlers.get(req.purpose);

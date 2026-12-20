@@ -149,6 +149,8 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
       res.end(JSON.stringify(body));
     };
     if (url.pathname === "/health") return send(200, { ok: true });
+    if (url.pathname === "/app" || url.pathname.startsWith("/app/"))
+      return webApp(req, res, url, accounts, bugs);
     if (url.pathname === "/openapi.json") return send(200, demoBankOpenApi);
     if (req.headers.authorization !== `Bearer ${DEMO_TOKEN}`) return send(401, { error: "unauthorized" });
 
@@ -210,4 +212,124 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
     bugs,
     close: () => new Promise((r, j) => server.close((e) => (e ? j(e) : r()))),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Minimal web UI (server-rendered) so UI tests have something real to drive.
+// ---------------------------------------------------------------------------
+
+type Acc = (typeof SEED_ACCOUNTS)[number];
+const escHtml = (v: unknown) =>
+  String(v).replace(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!,
+  );
+
+function page(title: string, body: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escHtml(title)} - Demo Bank</title>
+<style>body{font-family:system-ui;margin:40px;max-width:720px}label{display:block;margin-top:12px}input,select{padding:6px;font-size:16px}
+button{margin-top:16px;padding:8px 16px;font-size:16px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}
+[role=alert]{color:#a00}</style></head><body><nav><a href="/app/accounts">Accounts</a> · <a href="/app/transfer">New transfer</a> · <a href="/app/logout">Sign out</a></nav>${body}</body></html>`;
+}
+
+async function readForm(req: import("node:http").IncomingMessage): Promise<URLSearchParams> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return new URLSearchParams(Buffer.concat(chunks).toString());
+}
+
+async function webApp(
+  req: import("node:http").IncomingMessage,
+  res: import("node:http").ServerResponse,
+  url: URL,
+  accounts: Map<string, Acc>,
+  bugs: DemoBankBugs,
+): Promise<void> {
+  const htmlRes = (status: number, body: string, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8", ...headers });
+    res.end(body);
+  };
+  const redirect = (to: string, headers: Record<string, string> = {}) => {
+    res.writeHead(303, { location: to, ...headers });
+    res.end();
+  };
+  const signedIn = /(?:^|; )bank_session=ok(?:;|$)/.test(req.headers.cookie ?? "");
+
+  if (url.pathname === "/app/login") {
+    if (req.method === "POST") {
+      const f = await readForm(req);
+      if (f.get("username") === "noa" && f.get("password") === "demo") {
+        return redirect("/app/accounts", {
+          "set-cookie": "bank_session=ok; Path=/app; HttpOnly; SameSite=Lax",
+        });
+      }
+      return htmlRes(
+        401,
+        page("Sign in", `<h1>Sign in</h1><p role="alert">Wrong username or password.</p>${loginForm()}`),
+      );
+    }
+    return htmlRes(200, page("Sign in", `<h1>Sign in</h1>${loginForm()}`));
+  }
+  if (url.pathname === "/app/logout")
+    return redirect("/app/login", { "set-cookie": "bank_session=; Path=/app; Max-Age=0" });
+  if (!signedIn) return redirect("/app/login");
+
+  if (url.pathname === "/app" || url.pathname === "/app/accounts") {
+    const rows = [...accounts.values()]
+      .filter((a) => a.owner === "Noa Levi")
+      .map(
+        (a) =>
+          `<tr><td>${escHtml(a.id)}</td><td>${escHtml(a.iban)}</td><td>${a.balance.toFixed(2)} ${escHtml(a.currency)}</td></tr>`,
+      )
+      .join("");
+    return htmlRes(
+      200,
+      page(
+        "Accounts",
+        `<h1>Your accounts</h1><table><thead><tr><th>Account</th><th>IBAN</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`,
+      ),
+    );
+  }
+  if (url.pathname === "/app/transfer") {
+    const mine = [...accounts.values()].filter((a) => a.owner === "Noa Levi");
+    const opts = mine
+      .map(
+        (a) =>
+          `<option value="${escHtml(a.id)}">${escHtml(a.id)} (${a.balance.toFixed(2)} ${escHtml(a.currency)})</option>`,
+      )
+      .join("");
+    const form = (msg = "") =>
+      `<h1>New transfer</h1>${msg}<form method="post"><label>From account <select name="from">${opts}</select></label>
+<label>To account <select name="to">${opts}</select></label><label>Amount <input name="amount" inputmode="decimal"></label>
+<label>Reference <input name="reference"></label><button type="submit">Send transfer</button></form>`;
+    if (req.method === "POST") {
+      const f = await readForm(req);
+      const amount = Number(f.get("amount"));
+      const from = accounts.get(f.get("from") ?? "");
+      const to = accounts.get(f.get("to") ?? "");
+      const fail = (m: string) =>
+        htmlRes(400, page("New transfer", form(`<p role="alert">${escHtml(m)}</p>`)));
+      if (!Number.isFinite(amount) || (amount <= 0 && !bugs.negativeTransfer))
+        return fail("Enter an amount greater than 0.");
+      if (!from || !to || from.id === to.id) return fail("Choose two different accounts.");
+      if (from.balance < amount) return fail("Insufficient funds.");
+      from.balance = Math.round((from.balance - amount) * 100) / 100;
+      to.balance = Math.round((to.balance + amount) * 100) / 100;
+      return htmlRes(
+        200,
+        page(
+          "Transfer booked",
+          `<h1>Transfer booked</h1><p>${amount.toFixed(2)} ${escHtml(from.currency)} sent from ${escHtml(from.id)} to ${escHtml(to.id)}.</p><a href="/app/accounts">Back to accounts</a>`,
+        ),
+      );
+    }
+    return htmlRes(200, page("New transfer", form()));
+  }
+  return htmlRes(404, page("Not found", "<h1>Page not found</h1>"));
+}
+
+function loginForm(): string {
+  return `<form method="post" action="/app/login"><label>Username <input name="username" autocomplete="username"></label>
+<label>Password <input name="password" type="password" autocomplete="current-password"></label><button type="submit">Sign in</button></form>
+<p><small>Demo user: noa / demo</small></p>`;
 }
