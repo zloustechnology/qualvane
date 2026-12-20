@@ -79,7 +79,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M9 — API performance checks
 
-- [ ] Built-in load runner (virtual users, duration, p50/p95/p99, error rate, thresholds); perf test cases in runs; k6 script export
+- [x] Built-in load runner (virtual users, duration, p50/p95/p99, error rate, thresholds); perf test cases in runs; k6 script export
 
 ### M10 — Security checks of the running app (safe, passive-first)
 

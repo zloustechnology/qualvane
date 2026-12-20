@@ -15,6 +15,8 @@ export const SEED_ACCOUNTS = [
 ];
 
 export interface DemoBankBugs {
+  /** GET /accounts takes ~250 ms extra per call (an N+1 query in a real app). */
+  slowAccounts?: boolean;
   /** The web app's accounts page has accessibility barriers (image without alt text, unnamed button, low contrast). */
   a11yBarriers?: boolean;
   /** Transfers with amount <= 0 are accepted (and move money the wrong way). */
@@ -161,8 +163,10 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
       return bugs.missingCurrency ? rest : { ...rest, currency };
     };
 
-    if (req.method === "GET" && url.pathname === "/accounts")
+    if (req.method === "GET" && url.pathname === "/accounts") {
+      if (bugs.slowAccounts) await new Promise((r) => setTimeout(r, 250));
       return send(200, [...accounts.values()].map(view));
+    }
     const accM = /^\/accounts\/([^/]+)$/.exec(url.pathname);
     if (req.method === "GET" && accM) {
       const a = accounts.get(decodeURIComponent(accM[1]!));

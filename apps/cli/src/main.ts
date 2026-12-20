@@ -240,6 +240,41 @@ program
   });
 
 program
+  .command("perf <projectId> <testCaseId>")
+  .description("load-test the flow of an API test case and save a draft performance test")
+  .option("--users <n>", "virtual users", "10")
+  .option("--duration <sec>", "seconds", "30")
+  .option("--p95 <ms>", "p95 latency target", "500")
+  .option("--errors <pct>", "max error rate %", "1")
+  .option("--auth <header>", "Authorization header for the target")
+  .action(
+    async (
+      id: string,
+      tcId: string,
+      o: { users: string; duration: string; p95: string; errors: string; auth?: string },
+    ) => {
+      const r = await api().call("POST", `/v1/projects/${id}/performance`, {
+        fromTestCaseId: tcId,
+        virtualUsers: Number(o.users),
+        durationSec: Number(o.duration),
+        thresholds: { p95Ms: Number(o.p95), errorRatePct: Number(o.errors) },
+        ...(o.auth ? { authHeader: o.auth } : {}),
+      });
+      out(r, () => {
+        const m = r.metrics;
+        console.log(
+          `${r.status.toUpperCase()}: ${m.requests} requests in ${m.durationSec}s (${m.rps}/s), p50 ${m.p50} ms, p95 ${m.p95} ms, p99 ${m.p99} ms, errors ${m.errorRatePct}%`,
+        );
+        for (const s of m.steps)
+          console.log(
+            `  ${s.step}: p95 ${s.p95} ms, ${s.errors} errors${s.topError ? ` (${s.topError})` : ""}`,
+          );
+      });
+      if (r.status !== "passed") process.exitCode = 1;
+    },
+  );
+
+program
   .command("a11y <projectId> <pages...>")
   .description("check pages for WCAG 2.2 AA barriers (axe-core) and save a draft accessibility test")
   .option("--setup <file>", "JSON file with browser steps to run first (e.g. sign in)")
