@@ -102,6 +102,7 @@ export function createConsole(
     ]);
     const changes = await platform.changes.list(ctx, p.id, 10);
     const dataSets = await platform.dataSets.list(ctx, p.id);
+    const schedules = await platform.schedules.list(ctx, p.id);
     const scan = scans[0];
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
@@ -228,6 +229,28 @@ export function createConsole(
           <div class="grid g2"><div><label>Country (optional)</label><input name="country" maxlength="2" placeholder="DE"></div><div><label>Seed</label><input name="seed" type="number" value="42"></div></div>
           <p><button>Create data set</button></p></form>
 
+        <h2>Schedules</h2>
+        <p class="muted">Run this project's approved tests on a timetable (cron, UTC). Results, defects and webhooks work as for manual runs.</p>
+        ${
+          schedules.length
+            ? html`<table><tr><th>Name</th><th>When</th><th>Tag</th><th>Next run</th><th>Last run</th><th></th></tr>${schedules.map(
+                (s) => html`<tr><td>${s.name}</td><td><code>${s.cron}</code></td><td>${s.tag ?? "all"}</td>
+                <td class="muted">${s.enabled ? `${s.nextRunAt.slice(0, 16).replace("T", " ")} UTC` : "paused"}</td>
+                <td class="muted">${s.lastRunAt ? s.lastRunAt.slice(0, 16).replace("T", " ") : "-"}</td>
+                <td><form class="inline" method="post" action="/console/schedules/${s.id}/run"><button class="secondary">Run now</button></form>
+                <form class="inline" method="post" action="/console/schedules/${s.id}/toggle"><button class="secondary">${s.enabled ? "Pause" : "Resume"}</button></form>
+                <form class="inline" method="post" action="/console/schedules/${s.id}/delete"><button class="secondary">Delete</button></form></td></tr>`,
+              )}</table>`
+            : ""
+        }
+        <form method="post" action="/console/projects/${p.id}/schedules" class="card"><div class="eyebrow">New schedule</div>
+          <div class="grid g4"><div><label>Name</label><input name="name" required value="Nightly regression"></div>
+          <div><label>Cron (UTC)</label><input name="cron" required value="0 2 * * *"></div>
+          <div><label>Only tag (optional)</label><input name="tag" placeholder="smoke"></div>
+          <div><label>Authorization header (optional, encrypted)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
+          <p class="muted">Examples: <code>0 2 * * *</code> nightly 02:00, <code>*/30 * * * 1-5</code> every 30 minutes on weekdays.</p>
+          <p><button>Create schedule</button></p></form>
+
         <h2>Integrations</h2>
         <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
         ${
@@ -338,6 +361,33 @@ export function createConsole(
   app.post("/requirements/:id/review", async (c) => {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/schedules", async (c) => {
+    const b = await c.req.parseBody();
+    const s = await platform.schedules.create(c.var.ctx, c.req.param("id"), {
+      name: str(b.name),
+      cron: str(b.cron),
+      ...(opt(b.tag) ? { tag: str(b.tag) } : {}),
+      ...(opt(b.authHeader) ? { authHeader: str(b.authHeader) } : {}),
+    });
+    const msg = `Schedule "${s.name}" created. Next run ${s.nextRunAt.slice(0, 16).replace("T", " ")} UTC.`;
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
+  });
+  app.post("/schedules/:id/:action", async (c) => {
+    const ctx = c.var.ctx;
+    const s = await platform.schedules.get(ctx, c.req.param("id"));
+    const action = c.req.param("action");
+    let msg = "";
+    if (action === "run") {
+      await platform.schedules.runNow(ctx, s.id);
+      msg = `"${s.name}" queued. Results appear under Runs in a moment.`;
+    } else if (action === "toggle") {
+      msg = (await platform.schedules.setEnabled(ctx, s.id, !s.enabled)).enabled ? "Resumed." : "Paused.";
+    } else if (action === "delete") {
+      await platform.schedules.remove(ctx, s.id);
+      msg = `Schedule "${s.name}" deleted.`;
+    } else return c.notFound();
+    return c.redirect(`/console/projects/${s.projectId}?m=${encodeURIComponent(msg)}`);
   });
   app.post("/projects/:id/data-sets", async (c) => {
     const b = await c.req.parseBody();

@@ -6,6 +6,9 @@ import { bootstrapIfEmpty, platformFromEnv } from "./config.js";
 const platform = await platformFromEnv();
 const key = await bootstrapIfEmpty(platform);
 const port = Number(process.env.PORT ?? 4000);
+// The API process also runs a background worker unless QUALVANE_WORKER=0 (then run `pnpm --filter @qualvane/api worker`).
+const worker = process.env.QUALVANE_WORKER === "0" ? null : platform.createWorker();
+worker?.start(Number(process.env.QUALVANE_WORKER_POLL_MS ?? 5000));
 serve(
   { fetch: createApp(platform, { setupToken: process.env.QUALVANE_SETUP_TOKEN }).fetch, port },
   (info) => {
@@ -13,3 +16,11 @@ serve(
     if (key) console.log(`First start: admin API key (shown once, store it safely):\n  ${key}`);
   },
 );
+
+const shutdown = async () => {
+  await worker?.stop();
+  await platform.close();
+  process.exit(0);
+};
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

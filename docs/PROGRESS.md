@@ -89,3 +89,13 @@ Known gaps / next:
 - AI budget: `ModelGateway` refuses calls once this month's `llm_calls` cost reaches the org's cap. Change review and failure triage fall back to their rule-based results, so runs never fail because of the cap.
 - Every people change writes an `access.changed` evidence record.
 - Gaps: no SSO/SAML, no email sending (invite links are shown once to the admin), no password reset by email (an admin can disable and re-invite).
+
+## 2026-12-20: M13 background jobs, schedules and webhooks
+
+- `jobs` table + `JobQueue` (core): claim with `FOR UPDATE SKIP LOCKED`, retries with backoff (30 s, 2 min, 8 min, ... max 1 h), stale jobs reclaimed after 15 min. Several workers can share one database.
+- Cron (`packages/core/src/cron.ts`): 5 fields, UTC, ranges/lists/steps, classic day-of-month OR day-of-week rule.
+- Platform `Schedules` (per project: cron, optional tag, target URL, Authorization header stored encrypted), `Webhooks` (events `run.completed`, `run.failed`, `defect.created`, `security.scanned`; JSON body signed `x-qualvane-signature: t=..,v1=HMAC-SHA256(secret, "t.body")`; 5 attempts; delivery log) and `Worker` (enqueues due schedules, runs jobs). In production webhook URLs must be public https.
+- The API process runs a worker by default (`QUALVANE_WORKER=0` to turn off, then `pnpm --filter @qualvane/api worker`).
+- API: `POST /v1/projects/:id/runs?async=true` (202 + job), `/v1/jobs`, schedules CRUD + run now, webhooks CRUD + deliveries. MCP: `queue_run`, `get_job`, `create_schedule`, `list_schedules`. Console: Schedules section on the project page, Webhooks on the Team page.
+- Try it: create a schedule with cron `*/5 * * * *` in the console and watch Runs fill in.
+- Gaps: no per-schedule notification routing (use webhooks); missed slots while no worker runs are skipped, not replayed.

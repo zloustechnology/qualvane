@@ -59,6 +59,7 @@ import {
   performStep,
   snapshot,
 } from "@qualvane/runner";
+import { JOB_RUN, type RunJobPayload, Schedules, Webhooks, Worker } from "./automation.js";
 import { ChangeReviews } from "./changes.js";
 import { DataSets } from "./datasets.js";
 import { SecurityScanner } from "./security.js";
@@ -75,6 +76,8 @@ export interface PlatformConfig {
   publicUrl?: string | undefined;
   /** HTTP client for integrations (tests inject a fake). */
   fetch?: Fetch;
+  /** Refuse webhook URLs on private networks or plain http. Default: on when NODE_ENV=production. */
+  strictWebhookUrls?: boolean;
 }
 
 export interface RunTestsInput {
@@ -107,21 +110,47 @@ export class Platform {
   readonly security: SecurityScanner;
   readonly changes: ChangeReviews;
   readonly dataSets: DataSets;
+  readonly schedules: Schedules;
+  readonly webhooks: Webhooks;
+  private readonly box: SecretBox;
 
   private constructor(
     readonly core: CoreServices,
     readonly llm: ModelGateway,
     cfg: PlatformConfig,
   ) {
-    this.trackers = new TrackerSync(
-      this,
-      new SecretBox(cfg.secretsKey || cfg.evidenceSigningKey),
-      cfg.fetch ?? fetch,
-      cfg.publicUrl,
-    );
+    this.box = new SecretBox(cfg.secretsKey || cfg.evidenceSigningKey);
+    this.trackers = new TrackerSync(this, this.box, cfg.fetch ?? fetch, cfg.publicUrl);
     this.security = new SecurityScanner(this, cfg.fetch ?? fetch);
     this.changes = new ChangeReviews(this);
     this.dataSets = new DataSets(this);
+    this.schedules = new Schedules(this, this.box);
+    this.webhooks = new Webhooks(
+      this,
+      this.box,
+      cfg.fetch ?? fetch,
+      cfg.strictWebhookUrls ?? process.env.NODE_ENV === "production",
+    );
+  }
+
+  /** A background worker for schedules, queued runs and webhook deliveries. Call start() or tick(). */
+  createWorker(opts: { id?: string } = {}): Worker {
+    return new Worker(this, this.box, opts);
+  }
+
+  /** Queues a test run for the worker and returns the job at once. The auth header is stored encrypted. */
+  async enqueueRun(ctx: OrgContext, input: RunTestsInput) {
+    requireScope(ctx, "run");
+    await this.core.projects.get(ctx, input.projectId);
+    const payload: RunJobPayload = {
+      projectId: input.projectId,
+      targetUrl: input.targetUrl,
+      tag: input.tag,
+      testCaseIds: input.testCaseIds,
+      authSealed: input.authHeader ? this.box.seal(input.authHeader) : undefined,
+      trigger: input.trigger ?? "manual",
+    };
+    return this.core.jobs.enqueue(ctx, { kind: JOB_RUN, payload, maxAttempts: 1 });
   }
 
   static async create(cfg: PlatformConfig): Promise<Platform> {
@@ -376,6 +405,26 @@ export class Platform {
       })),
       defects: defects.map((d) => d.defect.key),
     });
+    const event = {
+      runId: finished.id,
+      projectId: project.id,
+      projectName: project.name,
+      trigger: finished.trigger,
+      status: finished.status,
+      summary: finished.summary,
+    };
+    await this.webhooks.emit(ctx, "run.completed", event);
+    if (finished.status !== "passed") await this.webhooks.emit(ctx, "run.failed", event);
+    for (const d of defects.filter((x) => x.created)) {
+      await this.webhooks.emit(ctx, "defect.created", {
+        key: d.defect.key,
+        id: d.defect.id,
+        title: d.defect.title,
+        severity: d.defect.severity,
+        projectId: project.id,
+        runId: finished.id,
+      });
+    }
     return { run: finished, results, defects };
   }
 

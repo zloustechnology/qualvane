@@ -1,3 +1,4 @@
+export * from "./automation.js";
 export * from "./changes.js";
 export * from "./datasets.js";
 export * from "./platform.js";

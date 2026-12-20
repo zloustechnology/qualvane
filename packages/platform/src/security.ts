@@ -158,6 +158,12 @@ export class SecurityScanner {
       summary,
       fingerprints: findings.map((f) => f.fingerprint),
     });
+    await this.platform.webhooks.emit(ctx, "security.scanned", {
+      scanId: scan.id,
+      projectId,
+      target,
+      summary,
+    });
     return scan;
   }
 

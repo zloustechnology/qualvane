@@ -1,4 +1,4 @@
-import { type OrgContext, ROLE_SCOPES, Role } from "@qualvane/core";
+import { BRAND, type OrgContext, ROLE_SCOPES, Role, WebhookEvent } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import type { Hono } from "hono";
 import type { ConsoleEnv } from "./auth.js";
@@ -26,11 +26,13 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
     extra?: Raw,
   ) => {
     const admin = isAdmin(ctx);
-    const [users, invites, usage] = await Promise.all([
+    const [users, invites, usage, hooks] = await Promise.all([
       core.users.list(ctx),
       admin ? core.users.listInvites(ctx) : Promise.resolve([]),
       core.users.llmUsage(ctx),
+      platform.webhooks.list(ctx),
     ]);
+    const activeHooks = hooks.filter((h) => h.enabled);
     const pending = invites.filter((i) => !i.acceptedAt && i.expiresAt > new Date().toISOString());
     const roleSelect = (name: string, current?: Role) =>
       html`<select name="${name}">${Role.options.map((r) => html`<option value="${r}" ${r === current ? html`selected` : ""}>${r}</option>`)}</select>`;
@@ -80,6 +82,23 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
           <input name="usd" type="number" min="0" step="0.01" value="${usage.budgetUsd ?? ""}"><p><button>Save cap</button></p></form>`
           : ""
       }
+      <h2>Webhooks</h2>
+      <p class="muted">We POST signed JSON to these URLs when events happen. Verify the <code>x-${BRAND.cliName}-signature</code> header (HMAC-SHA256 of <code>t.body</code>) with the secret shown when you add the webhook.</p>
+      ${
+        activeHooks.length
+          ? html`<table><tr><th>URL</th><th>Events</th><th></th></tr>${activeHooks.map(
+              (h) => html`<tr><td><code>${h.url}</code></td><td>${h.events.join(", ")}</td>
+              <td>${admin ? html`<form class="inline" method="post" action="/console/team/webhooks/${h.id}/delete"><button class="secondary">Remove</button></form>` : ""}</td></tr>`,
+            )}</table>`
+          : ""
+      }
+      ${
+        admin
+          ? html`<form method="post" action="/console/team/webhooks" class="card"><label>URL</label><input name="url" type="url" required placeholder="https://hooks.example.com/qa">
+          <div>${WebhookEvent.options.map((e) => html`<label style="display:inline-flex;gap:6px;margin-right:16px"><input type="checkbox" name="events" value="${e}" ${e === "run.failed" || e === "defect.created" ? html`checked` : ""}> ${e}</label>`)}</div>
+          <p><button>Add webhook</button></p></form>`
+          : ""
+      }
       ${
         me
           ? html`<h2>Your password</h2><form method="post" action="/console/team/password" class="card">
@@ -115,6 +134,19 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
       await core.users.setRole(c.var.ctx, id, Role.parse(str(b.role)));
     }
     return c.redirect("/console/team?m=Saved.");
+  });
+
+  app.post("/team/webhooks", async (c) => {
+    const b = await c.req.parseBody({ all: true });
+    const events = ([] as unknown[]).concat(b.events ?? []).map((e) => WebhookEvent.parse(e));
+    const hook = await platform.webhooks.create(c.var.ctx, { url: str(b.url), events });
+    const box = html`<div class="card"><p><b>Webhook added.</b> Signing secret (shown once, store it in the receiver):</p>
+      <input readonly value="${hook.secret}"></div>`;
+    return c.html(await render(c.var.ctx, c.var.user, undefined, box));
+  });
+  app.post("/team/webhooks/:id/delete", async (c) => {
+    await platform.webhooks.remove(c.var.ctx, c.req.param("id"));
+    return c.redirect("/console/team?m=Webhook removed.");
   });
 
   app.post("/team/budget", async (c) => {

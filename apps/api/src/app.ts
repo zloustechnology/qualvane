@@ -2,14 +2,17 @@ import {
   BRAND,
   BudgetExceededError,
   CreateRequirementInput,
+  CreateScheduleInput,
   DefectStatus,
   ForbiddenError,
+  JobStatus,
   NotFoundError,
   type OrgContext,
   Role,
   Severity,
   UiStep,
   ValidationError,
+  WebhookEvent,
 } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
@@ -181,7 +184,51 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
   // Runs
   app.post("/v1/projects/:id/runs", async (c) => {
     const body = RunInput.parse(await c.req.json().catch(() => ({})));
+    if (c.req.query("async") === "true") {
+      const job = await platform.enqueueRun(c.var.ctx, { projectId: c.req.param("id"), ...body });
+      return c.json({ jobId: job.id, status: job.status, poll: `/v1/jobs/${job.id}` }, 202);
+    }
     return c.json(await platform.runTests(c.var.ctx, { projectId: c.req.param("id"), ...body }), 201);
+  });
+
+  // Jobs, schedules, webhooks
+  app.get("/v1/jobs", async (c) => {
+    const status = c.req.query("status");
+    return c.json(await core.jobs.list(c.var.ctx, status ? { status: JobStatus.parse(status) } : {}));
+  });
+  app.get("/v1/jobs/:id", async (c) => c.json(await core.jobs.get(c.var.ctx, c.req.param("id"))));
+  app.get("/v1/projects/:id/schedules", async (c) =>
+    c.json(await platform.schedules.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.post("/v1/projects/:id/schedules", async (c) => {
+    const body = CreateScheduleInput.parse(await c.req.json());
+    return c.json(await platform.schedules.create(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.patch("/v1/schedules/:id", async (c) => {
+    const body = z.object({ enabled: z.boolean() }).parse(await c.req.json());
+    return c.json(await platform.schedules.setEnabled(c.var.ctx, c.req.param("id"), body.enabled));
+  });
+  app.post("/v1/schedules/:id/run", async (c) => {
+    const job = await platform.schedules.runNow(c.var.ctx, c.req.param("id"));
+    return c.json({ jobId: job.id, status: job.status }, 202);
+  });
+  app.delete("/v1/schedules/:id", async (c) => {
+    await platform.schedules.remove(c.var.ctx, c.req.param("id"));
+    return c.body(null, 204);
+  });
+  app.get("/v1/webhooks", async (c) => c.json(await platform.webhooks.list(c.var.ctx)));
+  app.post("/v1/webhooks", async (c) => {
+    const body = z
+      .object({ url: z.string().url(), events: z.array(WebhookEvent).min(1) })
+      .parse(await c.req.json());
+    return c.json(await platform.webhooks.create(c.var.ctx, body), 201);
+  });
+  app.get("/v1/webhooks/:id/deliveries", async (c) =>
+    c.json(await platform.webhooks.deliveries(c.var.ctx, c.req.param("id"))),
+  );
+  app.delete("/v1/webhooks/:id", async (c) => {
+    await platform.webhooks.remove(c.var.ctx, c.req.param("id"));
+    return c.body(null, 204);
   });
   app.post("/v1/projects/:id/verify-change", async (c) => {
     const body = RunInput.extend({ description: z.string().optional() }).parse(
