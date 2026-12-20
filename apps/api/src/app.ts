@@ -180,6 +180,7 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
         name: z.string().min(1),
         baseUrl: z.string().url().optional(),
         openapi: z.unknown().optional(),
+        safeMode: z.boolean().optional(),
       })
       .parse(await c.req.json());
     return c.json(await platform.createProject(c.var.ctx, body), 201);
@@ -187,9 +188,16 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
   app.get("/v1/projects/:id", async (c) => c.json(await core.projects.get(c.var.ctx, c.req.param("id"))));
   app.patch("/v1/projects/:id", async (c) => {
     const body = z
-      .object({ name: z.string().optional(), baseUrl: z.string().url().nullable().optional() })
+      .object({
+        name: z.string().optional(),
+        baseUrl: z.string().url().nullable().optional(),
+        safeMode: z.boolean().optional(),
+      })
       .parse(await c.req.json());
-    return c.json(await core.projects.update(c.var.ctx, c.req.param("id"), body));
+    const { safeMode, ...rest } = body;
+    const id = c.req.param("id");
+    if (safeMode !== undefined) await platform.setSafeMode(c.var.ctx, id, safeMode);
+    return c.json(await core.projects.update(c.var.ctx, id, rest));
   });
   app.post("/v1/projects/:id/openapi", async (c) => {
     const text = await c.req.text();

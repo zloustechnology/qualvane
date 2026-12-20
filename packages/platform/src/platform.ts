@@ -12,6 +12,7 @@ import {
 import {
   A11yTestDefinition,
   type CoreServices,
+  checkReadOnly,
   createCoreServices,
   type Defect,
   type LLM,
@@ -31,6 +32,7 @@ import {
   sha256,
   type TestCase,
   type UiStep,
+  uiStepWriteReason,
   ValidationError,
 } from "@qualvane/core";
 import type { Fetch } from "@qualvane/integrations";
@@ -46,6 +48,7 @@ import {
 import type { Browser } from "@qualvane/runner";
 import {
   type A11yViolation,
+  blockWrites,
   type ExecuteResult,
   executeA11yTest,
   executeApiTest,
@@ -221,11 +224,41 @@ export class Platform {
 
   async createProject(
     ctx: OrgContext,
-    input: { name: string; baseUrl?: string; openapi?: unknown },
+    input: { name: string; baseUrl?: string; openapi?: unknown; safeMode?: boolean },
   ): Promise<Project> {
-    const p = await this.core.projects.create(ctx, { name: input.name, baseUrl: input.baseUrl });
+    const p = await this.core.projects.create(ctx, {
+      name: input.name,
+      baseUrl: input.baseUrl,
+      ...(input.safeMode ? { safeMode: true } : {}),
+    });
+    if (input.safeMode) await this.recordSafeMode(ctx, p.id, true);
     if (input.openapi) return this.importOpenApi(ctx, p.id, input.openapi);
     return p;
+  }
+
+  /**
+   * Turns read-only safe mode on or off for a project. With it on, runs only execute tests that view
+   * pages, read data or sign in; the browser blocks any write the app still tries.
+   */
+  async setSafeMode(ctx: OrgContext, projectId: string, on: boolean): Promise<Project> {
+    const before = await this.core.projects.get(ctx, projectId);
+    const p = await this.core.projects.update(ctx, projectId, { safeMode: on });
+    if (before.safeMode !== on) await this.recordSafeMode(ctx, projectId, on);
+    return p;
+  }
+
+  private async recordSafeMode(ctx: OrgContext, projectId: string, on: boolean): Promise<void> {
+    await this.core.evidence.append(ctx, "project.safe_mode", projectId, { projectId, safeMode: on });
+  }
+
+  /** Throws when safe mode is on and the steps would change data. */
+  private assertReadOnly(project: Project, def: Parameters<typeof checkReadOnly>[0], what: string): void {
+    if (!project.safeMode) return;
+    const check = checkReadOnly(def);
+    if (!check.readOnly)
+      throw new ValidationError(
+        `Safe mode is on for ${project.name}, so this ${what} won't run: ${check.reasons.join("; ")}`,
+      );
   }
 
   async importOpenApi(ctx: OrgContext, projectId: string, spec: unknown): Promise<Project> {
@@ -353,10 +386,38 @@ export class Platform {
     const defects: RunReport["defects"] = [];
 
     let browser: Browser | null = null;
+    const readOnly = project.safeMode;
     try {
       for (const tc of cases) {
         const def = tc.definition;
         if (def.kind === "manual") continue;
+        if (readOnly) {
+          const check = checkReadOnly(def);
+          if (!check.readOnly) {
+            results.push(
+              await this.core.runs.addResult(ctx, {
+                runId: run.id,
+                testCaseId: tc.id,
+                status: "skipped",
+                attempts: 0,
+                durationMs: 0,
+                logs: [
+                  {
+                    step: "safe mode",
+                    request: { method: "SKIP", url: targetUrl, headers: {} },
+                    response: null,
+                    assertions: [],
+                    error: `SafeModeSkipped: this test would change data (${check.reasons.join("; ")})`,
+                  },
+                ],
+                failureSignature: null,
+                triage: null,
+                defectId: null,
+              }),
+            );
+            continue;
+          }
+        }
         if ((def.kind === "ui" || def.kind === "a11y") && !browser) browser = await launchBrowser();
         const exec = (): Promise<ExecuteResult> => {
           switch (def.kind) {
@@ -365,9 +426,10 @@ export class Platform {
                 baseUrl: targetUrl,
                 browser: browser!,
                 screenshotOnFailure: false,
+                readOnly,
               });
             case "a11y":
-              return executeA11yTest(def, { baseUrl: targetUrl, browser: browser! });
+              return executeA11yTest(def, { baseUrl: targetUrl, browser: browser!, readOnly });
             case "perf":
               return executePerfTest(def, { baseUrl: targetUrl, headers });
             default:
@@ -378,7 +440,12 @@ export class Platform {
         let attempts = 1;
         let retryStatus: "passed" | "failed" | "error" | null = null;
         // Load tests are not retried: a rerun doubles the load and hides real slowness.
-        if (r.status !== "passed" && input.retryFailures !== false && def.kind !== "perf") {
+        if (
+          r.status !== "passed" &&
+          r.status !== "skipped" &&
+          input.retryFailures !== false &&
+          def.kind !== "perf"
+        ) {
           const again = await exec();
           attempts = 2;
           retryStatus = again.status === "skipped" ? null : again.status;
@@ -590,6 +657,7 @@ export class Platform {
       ...(input.rampUpSec ? { rampUpSec: input.rampUpSec } : {}),
       thresholds: PerfThresholds.parse(input.thresholds ?? {}),
     });
+    this.assertReadOnly(project, def, "load test");
     const r = await executePerfTest(def, {
       baseUrl,
       headers: input.authHeader ? { authorization: input.authHeader } : {},
@@ -647,7 +715,8 @@ export class Platform {
       ...(input.standard ? { standard: input.standard } : {}),
       ...(input.failOn ? { failOn: input.failOn } : {}),
     });
-    const r = await executeA11yTest(def, { baseUrl });
+    this.assertReadOnly(project, def, "accessibility check");
+    const r = await executeA11yTest(def, { baseUrl, readOnly: project.safeMode });
     const [tc] = await this.core.testCases.createMany(ctx, [
       {
         projectId,
@@ -699,15 +768,31 @@ export class Platform {
     if (!input.intent?.trim()) throw new ValidationError("intent is required");
     const browser = await launchBrowser();
     try {
-      const page = await (await browser.newContext()).newPage();
+      const context = await browser.newContext();
+      const blocked = project.safeMode ? await blockWrites(context) : null;
+      const page = await context.newPage();
+      const perform = async (s: UiStep): Promise<void> => {
+        const reason = project.safeMode ? uiStepWriteReason(s) : null;
+        if (reason) throw new Error(`Safe mode is on: ${reason}. Only view pages, read data or sign in.`);
+        const before = blocked?.length ?? 0;
+        await performStep(page, baseUrl, s, 6000);
+        if (blocked && blocked.length > before)
+          throw new Error(`Safe mode blocked a change to data: ${blocked.slice(before).join(", ")}`);
+      };
       const r = await exploreUiTest(
         this.llm,
-        { snapshot: () => snapshot(page), perform: (s) => performStep(page, baseUrl, s, 6000) },
+        { snapshot: () => snapshot(page), perform },
         {
           intent: input.intent,
           ...(input.startPath ? { startPath: input.startPath } : {}),
           ...(input.maxSteps ? { maxSteps: input.maxSteps } : {}),
           orgId: ctx.orgId,
+          ...(project.safeMode
+            ? {
+                guidance:
+                  "Safe mode is on: the app uses real data. Only open pages, read what is shown and sign in. Never create, change or delete anything.",
+              }
+            : {}),
         },
       );
       const [tc] = await this.core.testCases.createMany(ctx, [uiCaseFrom(projectId, input.intent, r)]);

@@ -131,3 +131,11 @@ Known gaps / next:
 - Tried on our own code: learning `apps/api`, `apps/cli` and the demo bank found 145 API routes, 21 real CLI-to-API links, and the bank's 8 business rules; a story review then flagged 3 rules the story missed, and a change to `POST /v1/requirements` raised a contract finding for the CLI.
 - Website: new feature cards (learns your product, works with or without Jira, many repositories, keeps the tests you have); positioning broadened so it does not read as finance-only.
 - Gaps: PDF and old .doc/.xls are refused with a hint; code learning is pattern-based (no type resolution), so dynamic routes or URLs built far from the call are missed; GitLab/Bitbucket via the CLI only; imported Selenium Java with page objects converts to manual cases.
+
+## 2026-12-20: M16 safe mode (read-only testing of apps on real data)
+
+- `packages/core/src/safety.ts`: `checkReadOnly` screens a test (API/perf methods, browser clicks on Save/Delete/Send/Book-style buttons); `allowRequestInSafeMode` lets GET/HEAD/OPTIONS and sign-in POSTs through (Supabase `/auth/v1/token`, `/login`, Firebase `signInWith…`), never sign-up or account changes.
+- `projects.safe_mode` (migration 0010). Runs record data-changing tests as `skipped` with the reason; run summaries now count `skipped`. The runner's `blockWrites` aborts any write request from the page on any host and marks the test skipped. The AI explorer refuses write-looking steps, load and accessibility checks refuse write steps, and the app security scan only probes read operations.
+- `platform.setSafeMode` writes `project.safe_mode` evidence. API: `safeMode` on `POST/PATCH /v1/projects`. MCP: `set_safe_mode`, `create_project { safeMode }`. Console: checkbox on new project, toggle on the project page, count of tests that will be skipped, reasons on the run page.
+- Try it: docs/LOCAL.md "Testing an app that uses real data". Real-browser test against the demo bank proves balances do not change even when a test submits the form with Enter.
+- Gaps: cannot stop a GET that writes on the server; POST-based reads (GraphQL, Supabase rpc) are blocked; WebSocket messages are not inspected.

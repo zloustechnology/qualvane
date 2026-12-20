@@ -123,3 +123,7 @@ Mobile/desktop drivers, performance and accessibility agents, DAST, production d
 - [x] Cross-repo links and integration/contract impact on changes (`impact`, change review `--repo`)
 - [x] Test migration: Postman, Playwright, Cypress, Selenium, Gherkin, TestRail/Xray/Zephyr, Excel; dedupe and story links
 - [x] Story reviews use code facts; draft tests for untested endpoints; console "Learn" page; MCP tools
+
+### M16 — Safe mode for apps on real data
+
+- [x] Per-project read-only safe mode: runs skip data-changing tests, the browser blocks writes (sign-in allowed), AI explorer, load test and security scan stay read-only; evidence on every change; console toggle, API and MCP `set_safe_mode`

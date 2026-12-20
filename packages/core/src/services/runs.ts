@@ -111,6 +111,7 @@ export class RunService {
       passed: results.filter((r) => r.status === "passed").length,
       failed: results.filter((r) => r.status === "failed").length,
       errored: results.filter((r) => r.status === "error").length,
+      skipped: results.filter((r) => r.status === "skipped").length,
     };
     const status: Run["status"] = summary.errored > 0 ? "error" : summary.failed > 0 ? "failed" : "passed";
     const rows = await this.db.query<RunRow>(

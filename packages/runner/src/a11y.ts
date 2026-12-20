@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type A11yTestDefinition, type StepLog, sha256 } from "@qualvane/core";
 import type { Browser, Page } from "playwright-core";
-import { describeStep, launchBrowser, performStep } from "./browser.js";
+import { blockWrites, describeStep, launchBrowser, performStep } from "./browser.js";
 import type { ExecuteResult } from "./execute.js";
+import { safeModeStop } from "./ui.js";
 
 const require = createRequire(import.meta.url);
 let axeSource: string | null = null;
@@ -78,11 +79,12 @@ export function wcagCriteria(tags: string[]): string[] {
 
 export async function executeA11yTest(
   def: A11yTestDefinition,
-  opts: { baseUrl: string; browser?: Browser; timeoutMs?: number },
+  opts: { baseUrl: string; browser?: Browser; timeoutMs?: number; readOnly?: boolean },
 ): Promise<ExecuteResult & { violations: A11yViolation[] }> {
   const own = !opts.browser;
   const browser = opts.browser ?? (await launchBrowser());
   const context = await browser.newContext();
+  const blocked = opts.readOnly ? await blockWrites(context) : null;
   const page = await context.newPage();
   const logs: StepLog[] = [];
   const violations: A11yViolation[] = [];
@@ -101,6 +103,7 @@ export async function executeA11yTest(
           assertions: [],
           error: `UiActionError: ${(e as Error).message.split("\n")[0]}`,
         });
+        if (blocked?.length) return { ...safeModeStop(blocked, logs, started), violations };
         status = "error";
         signature = sha256(`a11y-setup:${describeStep(s)}`).slice(0, 16);
         return {
@@ -158,6 +161,7 @@ export async function executeA11yTest(
     await context.close();
     if (own) await browser.close();
   }
+  if (blocked?.length) return { ...safeModeStop(blocked, logs, started), violations };
   return {
     status,
     durationMs: Math.round(performance.now() - started),

@@ -53,7 +53,7 @@ export interface ExploreResult {
 export async function exploreUiTest(
   llm: ModelGateway,
   driver: UiDriver,
-  args: { intent: string; startPath?: string; maxSteps?: number; orgId?: string },
+  args: { intent: string; startPath?: string; maxSteps?: number; orgId?: string; guidance?: string },
 ): Promise<ExploreResult> {
   const start: UiStep = { action: "goto", value: args.startPath ?? "/" };
   await driver.perform(start);
@@ -70,7 +70,7 @@ export async function exploreUiTest(
     const snap = (await driver.snapshot()).slice(0, 30_000);
     const res: { output: z.infer<typeof NextAction> } = await llm.generate({
       purpose: UI_EXPLORE_PURPOSE,
-      system: SYSTEM,
+      system: args.guidance ? `${SYSTEM}\n\n${args.guidance}` : SYSTEM,
       prompt: [
         dataBlock("intent", args.intent),
         dataBlock("steps_so_far", JSON.stringify(steps, null, 1)),

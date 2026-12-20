@@ -36,6 +36,19 @@ In GitHub Desktop click **Fetch origin**, then **Pull**. Then in Terminal: `pnpm
 - **Try it with the demo bank:** `pnpm demo` runs the end-to-end demo against the built-in fake bank.
 - **Show it to someone on your network:** `HOST=0.0.0.0 pnpm local`. Only do this on a network you trust.
 
+## Testing an app that uses real data (safe mode)
+
+If the app you test is connected to real data (for example a live Supabase project), turn on **safe mode** for its project: tick "Safe mode: read-only" when you create the project, or open the project and click **Turn safe mode on**.
+
+With safe mode on:
+
+- Only tests that open pages, read data or sign in run. Tests that would create, change or delete data (API calls other than GET, browser clicks on buttons like Save, Delete, Send or Book) are **skipped** and the run page says why.
+- The browser blocks every request that could change data, on any host (your app, Supabase, Firebase). Sign-in calls such as Supabase `/auth/v1/token` are allowed; sign-up and account changes are not. If a test still tries to write, it stops and is marked skipped.
+- "Write a browser test with AI" will not click anything that changes data, load tests only replay reads, and the security scan only probes read endpoints.
+- Turning it on or off is recorded in the audit trail.
+
+Limits: safe mode cannot stop a GET request that changes data on the server (a badly designed endpoint), and reads made with POST (for example Supabase `rpc` calls) are blocked, so pages that rely on them may show less. For full peace of mind, test against a copy of your data when you can.
+
 ## Privacy
 
 - Nothing is published: the repository is private and no website points at this app. The domains stay unused until you decide to go live.

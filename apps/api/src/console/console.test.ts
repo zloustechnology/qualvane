@@ -40,6 +40,33 @@ describe("console", () => {
     expect((await app.request("/console/assets/qualvane-mark.svg")).status).toBe(200);
   });
 
+  it("safe mode skips tests that would change data", async () => {
+    const created = await post("/console/projects", {
+      name: "Live data app",
+      baseUrl: bank.url,
+      openapi: JSON.stringify(demoBankOpenApi),
+      safeMode: "1",
+    });
+    const projectPath = created.headers.get("location")!;
+    const projectId = projectPath.split("/").pop()!;
+    expect(await (await get(projectPath)).text()).toContain("Safe mode: read-only");
+    await post(`/console/projects/${projectId}/generate`);
+    await post(`/console/projects/${projectId}/approve-drafts`);
+    const before = await (await get(projectPath)).text();
+    expect(before).toMatch(/\d+ would change data and will be skipped/);
+    const run = await post(`/console/projects/${projectId}/run`, {
+      targetUrl: bank.url,
+      authHeader: `Bearer ${DEMO_TOKEN}`,
+    });
+    const runPage = await (await get(run.headers.get("location")!)).text();
+    expect(runPage).toMatch(/Safe mode skipped \d+ tests? that would change data/);
+    expect(runPage).toContain("Safe mode: this test would change data (POST /transfers changes data)");
+
+    const off = await post(`/console/projects/${projectId}/safe-mode`, { on: "0" });
+    expect(off.headers.get("location")).toContain("Safe%20mode%20is%20off");
+    expect(await (await get(projectPath)).text()).not.toContain("Safe mode: read-only");
+  });
+
   it("walks the whole flow through the UI", async () => {
     const created = await post("/console/projects", {
       name: "Bank <script>alert(1)</script>",
