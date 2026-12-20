@@ -87,7 +87,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M11 — Test data and mocks
 
-- [ ] Cross-field consistent synthetic data with rules, saved data sets, stateful mocks (POST then GET returns it), MCP tools
+- [x] Cross-field consistent synthetic data with rules, saved data sets, stateful mocks (POST then GET returns it), MCP tools
 
 ### M12 — Accounts, roles, limits
 

@@ -1,4 +1,5 @@
 import type { JsonSchema } from "@qualvane/core";
+import { makeConsistent } from "./datasets.js";
 
 /** Small seeded PRNG (mulberry32). Same seed, same data. */
 export function rng(seed: number): () => number {
@@ -255,14 +256,19 @@ export interface TestDataRequest {
   seed?: number;
   /** Field overrides applied to every record, e.g. { status: "overdue", country: "DE" } */
   overrides?: Record<string, unknown>;
+  /** Apply the entity's business rules so fields agree with each other (default true for built-in entities). */
+  consistent?: boolean;
 }
 
 export function generateTestData(req: TestDataRequest): unknown[] {
   const schema = req.schema ?? (req.entity ? ENTITIES[req.entity] : undefined);
   if (!schema) throw new Error(`unknown entity "${req.entity}". Known: ${Object.keys(ENTITIES).join(", ")}`);
   const r = rng(req.seed ?? 42);
-  return Array.from({ length: Math.min(req.count, 10_000) }, () => {
+  const rows = Array.from({ length: Math.min(req.count, 10_000) }, () => {
     const v = synth(schema, r, { useExamples: false });
     return v && typeof v === "object" && !Array.isArray(v) ? { ...v, ...(req.overrides ?? {}) } : v;
   });
+  return req.entity && !req.schema && req.consistent !== false
+    ? makeConsistent(req.entity, rows, req.seed ?? 42, req.overrides ?? {})
+    : rows;
 }

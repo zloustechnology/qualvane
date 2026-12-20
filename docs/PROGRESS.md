@@ -72,3 +72,11 @@ Known gaps / next:
 - `Platform.security.scanApp` stores results with the other security scans (same findings table, SARIF, "new since last"). API `POST /v1/projects/:id/app-security-checks`, MCP `check_app_security`, CLI `qualvane app-security`, console form.
 - Demo bank is now multi-user (`DEMO_TOKEN`, `DEMO_TOKEN_OTHER`), lists only the caller's accounts, and has `bugs.idor` and `bugs.leakyErrors`.
 - Gaps: findings don't open defects automatically yet; active DAST (ZAP) in an isolated sandbox is a later phase.
+
+## 2026-12-20: M11 test data and mocks
+
+- Built-in entities now follow business rules (`packages/mock/src/datasets.ts`): loan status drives days overdue and outstanding amount, closed accounts have zero balance, cities match countries, policies get end dates. Caller overrides always win and dependent fields follow them.
+- `generateBankDataSet`: linked customers, accounts and transactions; balances equal opening balance plus booked transactions, never negative, transactions dated after account opening; `checkBankDataSet` verifies it. Deterministic by seed.
+- Saved data sets per project (`data_sets` table, upsert by name, evidence record). API `/v1/projects/:id/data-sets`, MCP `create_data_set` / `get_data_set`, console section.
+- Stateful mocks: `stateful: true` remembers POSTs and supports GET/PUT/PATCH/DELETE by id; `dataSetId` serves a data set's collections at the matching spec paths. MCP `start_mock` takes both.
+- Gaps: production-derived data (subsetting + masking inside the customer's network) is a later phase.

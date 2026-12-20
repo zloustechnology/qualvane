@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { BRAND, DefectStatus, type OrgContext, Severity, UiStep } from "@qualvane/core";
+import { BRAND, DataSetSpec, DefectStatus, type OrgContext, Severity, UiStep } from "@qualvane/core";
 import type { Platform, RunReport } from "@qualvane/platform";
 import { z } from "zod";
 
@@ -365,10 +365,64 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
     "start_mock",
     {
       description:
-        "Start a mock server for the project's OpenAPI spec (schema-valid, deterministic responses). Returns its URL.",
-      inputSchema: { projectId: z.string(), seed: z.number().int().optional() },
+        "Start a mock server for the project's OpenAPI spec (schema-valid, deterministic responses). stateful=true remembers writes (POST then GET returns it); dataSetId serves a saved data set's records. Returns its URL.",
+      inputSchema: {
+        projectId: z.string(),
+        seed: z.number().int().optional(),
+        stateful: z.boolean().optional(),
+        dataSetId: z.string().optional().describe("Data set id or name"),
+      },
     },
-    (a) => safe(() => platform.startMock(ctx, a.projectId, a.seed !== undefined ? { seed: a.seed } : {})),
+    (a) =>
+      safe(() =>
+        platform.startMock(ctx, a.projectId, {
+          ...(a.seed !== undefined ? { seed: a.seed } : {}),
+          ...(a.stateful !== undefined ? { stateful: a.stateful } : {}),
+          ...(a.dataSetId ? { dataSetId: a.dataSetId } : {}),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "create_data_set",
+    {
+      description:
+        "Create (or replace, by name) a reproducible synthetic data set for the project. kind 'bank': linked customers, accounts and transactions whose balances add up. kind 'entity': N records of a built-in entity (customer, account, transaction, loan, policy) with consistent fields and optional overrides. No real personal data.",
+      inputSchema: { projectId: z.string(), name: z.string(), spec: DataSetSpec },
+    },
+    (a) =>
+      safe(async () => {
+        const d = await platform.dataSets.create(ctx, a.projectId, a);
+        return {
+          id: d.id,
+          name: d.name,
+          counts: d.counts,
+          sample: Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, v.slice(0, 2)])),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "get_data_set",
+    {
+      description:
+        "Read a saved data set (by id or name), optionally one collection and a limited number of rows.",
+      inputSchema: {
+        projectId: z.string(),
+        idOrName: z.string(),
+        collection: z.string().optional(),
+        limit: z.number().int().optional(),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const d = await platform.dataSets.get(ctx, a.idOrName, a.projectId);
+        const pick = a.collection ? { [a.collection]: d.data[a.collection] ?? [] } : d.data;
+        return {
+          ...d,
+          data: Object.fromEntries(Object.entries(pick).map(([k, v]) => [k, v.slice(0, a.limit ?? 100)])),
+        };
+      }),
   );
 
   server.registerTool(

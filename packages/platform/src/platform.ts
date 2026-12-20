@@ -60,6 +60,7 @@ import {
   snapshot,
 } from "@qualvane/runner";
 import { ChangeReviews } from "./changes.js";
+import { DataSets } from "./datasets.js";
 import { SecurityScanner } from "./security.js";
 import { TrackerSync } from "./trackers.js";
 
@@ -105,6 +106,7 @@ export class Platform {
   readonly trackers: TrackerSync;
   readonly security: SecurityScanner;
   readonly changes: ChangeReviews;
+  readonly dataSets: DataSets;
 
   private constructor(
     readonly core: CoreServices,
@@ -119,6 +121,7 @@ export class Platform {
     );
     this.security = new SecurityScanner(this, cfg.fetch ?? fetch);
     this.changes = new ChangeReviews(this);
+    this.dataSets = new DataSets(this);
   }
 
   static async create(cfg: PlatformConfig): Promise<Platform> {
@@ -635,16 +638,38 @@ export class Platform {
   async startMock(
     ctx: OrgContext,
     projectId: string,
-    opts: { port?: number; seed?: number } = {},
-  ): Promise<{ url: string; operations: number }> {
+    opts: { port?: number; seed?: number; stateful?: boolean; dataSetId?: string } = {},
+  ): Promise<{ url: string; operations: number; seeded: Record<string, number> }> {
     requireScope(ctx, "run");
     const doc = await this.openapiOf(ctx, projectId);
     const key = `${ctx.orgId}:${projectId}`;
     const existing = this.mocks.get(key);
-    if (existing) return { url: existing.url, operations: existing.operations.length };
-    const mock = await startMockServer(doc, opts);
+    if (existing) {
+      const seeded = Object.fromEntries([...existing.store.entries()].map(([k, v]) => [k, v.length]));
+      return { url: existing.url, operations: existing.operations.length, seeded };
+    }
+    // Serve a data set's collections under the spec's collection paths with the same last segment.
+    let data: Record<string, unknown[]> | undefined;
+    if (opts.dataSetId) {
+      const ds = await this.dataSets.get(ctx, opts.dataSetId, projectId);
+      const collections = listOperations(doc)
+        .filter((o) => !o.path.includes("{"))
+        .map((o) => o.path);
+      data = {};
+      for (const [name, rows] of Object.entries(ds.data)) {
+        const path = collections.find((c) => c.split("/").pop() === name);
+        if (path) data[path] = rows;
+      }
+    }
+    const mock = await startMockServer(doc, {
+      ...(opts.port !== undefined ? { port: opts.port } : {}),
+      ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+      ...(opts.stateful ? { stateful: true } : {}),
+      ...(data ? { data } : {}),
+    });
     this.mocks.set(key, mock);
-    return { url: mock.url, operations: mock.operations.length };
+    const seeded = Object.fromEntries([...mock.store.entries()].map(([k, v]) => [k, v.length]));
+    return { url: mock.url, operations: mock.operations.length, seeded };
   }
 
   async stopMock(ctx: OrgContext, projectId: string): Promise<boolean> {

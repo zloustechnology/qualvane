@@ -131,6 +131,7 @@ export function createConsole(platform: Platform): Hono<Env> {
       platform.security.list(ctx, p.id, 1),
     ]);
     const changes = await platform.changes.list(ctx, p.id, 10);
+    const dataSets = await platform.dataSets.list(ctx, p.id);
     const scan = scans[0];
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
@@ -234,6 +235,28 @@ export function createConsole(platform: Platform): Hono<Env> {
           <div><label>Test user B authorization, for access-control checks (not stored)</label><input name="otherAuthHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
           <label>Pages to check</label><input name="pages" value="/">
           <p><button>Run security checks</button></p></form>
+
+        <h2>Test data</h2>
+        <p class="muted">Synthetic and reproducible: the same settings and seed always give the same data. No real customer data.</p>
+        ${
+          dataSets.length
+            ? html`<table><tr><th>Name</th><th>Contents</th><th>Seed</th><th></th></tr>${dataSets.map(
+                (d) =>
+                  html`<tr><td>${d.name}</td><td>${Object.entries(d.counts)
+                    .map(([k, v]) => `${v} ${k}`)
+                    .join(
+                      ", ",
+                    )}</td><td>${String((d.spec as { seed?: number }).seed ?? 42)}</td><td>${p.openapi ? html`<form class="inline" method="post" action="/console/projects/${p.id}/mock"><input type="hidden" name="dataSetId" value="${d.id}"><button class="secondary">Serve in a mock</button></form>` : ""}</td></tr>`,
+              )}</table>`
+            : ""
+        }
+        <form method="post" action="/console/projects/${p.id}/data-sets" class="card"><div class="eyebrow">New banking data set (customers, accounts, transactions)</div>
+          <div class="grid g4"><div><label>Name</label><input name="name" required value="retail-${dataSets.length + 1}"></div>
+          <div><label>Customers</label><input name="customers" type="number" value="20" min="1" max="2000"></div>
+          <div><label>Accounts each</label><input name="accountsPerCustomer" type="number" value="2" min="1" max="10"></div>
+          <div><label>Transactions per account</label><input name="transactionsPerAccount" type="number" value="10" min="0" max="200"></div></div>
+          <div class="grid g2"><div><label>Country (optional)</label><input name="country" maxlength="2" placeholder="DE"></div><div><label>Seed</label><input name="seed" type="number" value="42"></div></div>
+          <p><button>Create data set</button></p></form>
 
         <h2>Integrations</h2>
         <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
@@ -345,6 +368,39 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.post("/requirements/:id/review", async (c) => {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/data-sets", async (c) => {
+    const b = await c.req.parseBody();
+    const num = (v: unknown) => (opt(v) === undefined ? undefined : Number(v));
+    const d = await platform.dataSets.create(c.var.ctx, c.req.param("id"), {
+      name: str(b.name),
+      spec: {
+        kind: "bank",
+        customers: num(b.customers) ?? 20,
+        accountsPerCustomer: num(b.accountsPerCustomer),
+        transactionsPerAccount: num(b.transactionsPerAccount),
+        ...(opt(b.country) ? { country: str(b.country).toUpperCase() } : {}),
+        seed: num(b.seed),
+      },
+    });
+    const msg = `Data set "${d.name}" created: ${Object.entries(d.counts)
+      .map(([k, v]) => `${v} ${k}`)
+      .join(", ")}.`;
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
+  });
+  app.post("/projects/:id/mock", async (c) => {
+    const b = await c.req.parseBody();
+    await platform.stopMock(c.var.ctx, c.req.param("id"));
+    const m = await platform.startMock(c.var.ctx, c.req.param("id"), {
+      stateful: true,
+      dataSetId: opt(b.dataSetId),
+    });
+    const msg = `Stateful mock running at ${m.url} with ${
+      Object.entries(m.seeded)
+        .map(([k, v]) => `${v} records at ${k}`)
+        .join(", ") || "no seeded records"
+    }.`;
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
   });
   app.post("/projects/:id/app-security", async (c) => {
     const b = await c.req.parseBody();
