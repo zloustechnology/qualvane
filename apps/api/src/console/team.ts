@@ -8,8 +8,8 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const isAdmin = (ctx: OrgContext) => ctx.scopes.includes("admin");
 
 const ROLE_HELP: Record<Role, string> = {
-  owner: "everything, including billing and owners",
-  admin: "everything except removing the last owner",
+  owner: "everything; a team always keeps at least one owner",
+  admin: "everything, including people, webhooks and the AI budget",
   qa: "write requirements and tests, run tests, work defects",
   developer: "read everything and run tests",
   viewer: "read only",
