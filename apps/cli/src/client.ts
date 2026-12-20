@@ -20,7 +20,8 @@ export class ApiClient {
       body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : undefined;
+    const isJson = (res.headers.get("content-type") ?? "").includes("json");
+    const data = text && isJson ? JSON.parse(text) : text || undefined;
     if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${text}`);
     return data as T;
   }

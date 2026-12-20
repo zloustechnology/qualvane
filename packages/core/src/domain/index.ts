@@ -329,6 +329,7 @@ export const DefectComment = z.object({
 // ---------- Evidence ----------
 
 export const EvidenceKind = z.enum([
+  "change.reviewed",
   "run.completed",
   "security.scanned",
   "testcase.approved",
@@ -354,3 +355,55 @@ export const EvidenceRecord = z.object({
   createdAt: z.string(),
 });
 export type EvidenceRecord = z.infer<typeof EvidenceRecord>;
+
+// ---------- Change review ("Quality Brain") ----------
+
+export const ChangeCheck = z.enum([
+  "secret",
+  "security",
+  "money",
+  "auth",
+  "tests",
+  "dependencies",
+  "config",
+  "api_contract",
+  "data",
+  "quality",
+]);
+export type ChangeCheck = z.infer<typeof ChangeCheck>;
+
+export const ChangeFinding = z.object({
+  check: ChangeCheck,
+  severity: Severity,
+  file: z.string(),
+  line: z.number().int().nullable(),
+  message: z.string(),
+  suggestion: z.string(),
+});
+export type ChangeFinding = z.infer<typeof ChangeFinding>;
+
+export const ChangedFile = z.object({
+  path: z.string(),
+  status: z.enum(["added", "modified", "deleted", "renamed"]),
+  added: z.number().int(),
+  removed: z.number().int(),
+  risk: z.number().int().min(0).max(100),
+  reasons: z.array(z.string()),
+});
+export type ChangedFile = z.infer<typeof ChangedFile>;
+
+export const ChangeReview = z.object({
+  id: Id,
+  projectId: Id,
+  title: z.string(),
+  risk: z.number().int().min(0).max(100),
+  riskLevel: z.enum(["low", "medium", "high"]),
+  summary: z.string(),
+  files: z.array(ChangedFile),
+  findings: z.array(ChangeFinding),
+  selection: z.array(z.object({ testCaseId: Id, title: z.string(), reason: z.string() })),
+  suggestedTests: z.array(z.object({ type: TestType, reason: z.string() })),
+  model: z.string(),
+  createdAt: z.string(),
+});
+export type ChangeReview = z.infer<typeof ChangeReview>;

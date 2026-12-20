@@ -180,4 +180,18 @@ CREATE TABLE security_scans (
 CREATE INDEX security_scans_project ON security_scans (org_id, project_id, created_at DESC);
 `,
   },
+  {
+    id: "0004_change_reviews",
+    sql: `
+CREATE TABLE change_reviews (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  title TEXT NOT NULL,
+  review JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX change_reviews_project ON change_reviews (org_id, project_id, created_at DESC);
+`,
+  },
 ];

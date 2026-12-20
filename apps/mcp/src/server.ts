@@ -378,6 +378,48 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
   );
 
   server.registerTool(
+    "review_change",
+    {
+      description:
+        "Review a code change (unified diff from git diff) before merging: risk score, findings (removed auth/validation checks, injection, secrets, money as float, missing tests), which existing tests to run, and which test types to add. Call verify_change_review next to run the selected tests.",
+      inputSchema: {
+        projectId: z.string(),
+        title: z.string(),
+        description: z.string().optional(),
+        diff: z.string().describe("Output of git diff for the change"),
+      },
+    },
+    (a) => safe(() => platform.changes.review(ctx, a.projectId, a)),
+  );
+
+  server.registerTool(
+    "review_pull_request",
+    {
+      description:
+        "Review a GitHub pull request through the project's GitHub connection; optionally post or update the review as a PR comment.",
+      inputSchema: { projectId: z.string(), number: z.number().int(), comment: z.boolean().optional() },
+    },
+    (a) => safe(() => platform.changes.reviewPullRequest(ctx, a.projectId, a)),
+  );
+
+  server.registerTool(
+    "verify_change_review",
+    {
+      description: "Run only the tests a change review selected against the target and return one verdict.",
+      inputSchema: {
+        reviewId: z.string(),
+        targetUrl: z.string().optional(),
+        authHeader: z.string().optional(),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const r = await platform.changes.verify(ctx, a.reviewId, a);
+        return { verdict: r.verdict, summary: r.summary, runId: r.report?.run.id ?? null };
+      }),
+  );
+
+  server.registerTool(
     "generate_ui_test",
     {
       description:

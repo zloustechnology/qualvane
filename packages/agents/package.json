@@ -9,6 +9,7 @@
   "dependencies": {
     "@qualvane/core": "workspace:*",
     "zod": "^4.6.7",
-    "@qualvane/mock": "workspace:*"
+    "@qualvane/mock": "workspace:*",
+    "@qualvane/scanners": "workspace:*"
   }
 }

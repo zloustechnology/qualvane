@@ -132,6 +132,9 @@ importers:
       '@qualvane/mock':
         specifier: workspace:*
         version: link:../mock
+      '@qualvane/scanners':
+        specifier: workspace:*
+        version: link:../scanners
       zod:
         specifier: ^4.6.7
         version: 4.6.7

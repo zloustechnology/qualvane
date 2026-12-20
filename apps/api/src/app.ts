@@ -221,6 +221,42 @@ export function createApp(platform: Platform): Hono<Env> {
     return c.json(await platform.generateUiTest(c.var.ctx, c.req.param("id"), body), 201);
   });
 
+  // Change review ("Quality Brain")
+  app.post("/v1/projects/:id/change-reviews", async (c) => {
+    const body = z
+      .object({
+        title: z.string().min(1),
+        description: z.string().optional(),
+        diff: z.string().min(1).max(5_000_000),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.changes.review(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.post("/v1/projects/:id/pull-requests/:number/review", async (c) => {
+    const q = z.object({ comment: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
+    return c.json(
+      await platform.changes.reviewPullRequest(c.var.ctx, c.req.param("id"), {
+        number: z.coerce.number().int().positive().parse(c.req.param("number")),
+        ...(q.comment !== undefined ? { comment: q.comment } : {}),
+      }),
+      201,
+    );
+  });
+  app.get("/v1/projects/:id/change-reviews", async (c) =>
+    c.json(await platform.changes.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.get("/v1/change-reviews/:id", async (c) => {
+    const r = await platform.changes.get(c.var.ctx, c.req.param("id"));
+    if (c.req.query("format") === "markdown") return c.text(platform.changes.markdown(r));
+    return c.json(r);
+  });
+  app.post("/v1/change-reviews/:id/verify", async (c) => {
+    const body = z
+      .object({ targetUrl: z.string().url().optional(), authHeader: z.string().optional() })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.changes.verify(c.var.ctx, c.req.param("id"), body));
+  });
+
   // Security scans (secrets + dependency vulnerabilities)
   app.post("/v1/projects/:id/security-scans", async (c) => {
     const body = z
