@@ -208,6 +208,30 @@ export function createApp(platform: Platform): Hono<Env> {
     c.json({ stopped: await platform.stopMock(c.var.ctx, c.req.param("id")) }),
   );
 
+  // Tracker integrations (Jira, GitHub Issues)
+  app.get("/v1/projects/:id/integrations", async (c) =>
+    c.json(await platform.trackers.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.post("/v1/projects/:id/integrations", async (c) =>
+    c.json(await platform.trackers.connect(c.var.ctx, c.req.param("id"), await c.req.json()), 201),
+  );
+  app.delete("/v1/projects/:id/integrations/:system", async (c) => {
+    await platform.trackers.disconnect(c.var.ctx, c.req.param("id"), c.req.param("system"));
+    return c.json({ removed: true });
+  });
+  app.post("/v1/projects/:id/integrations/pull", async (c) =>
+    c.json(await platform.trackers.pull(c.var.ctx, c.req.param("id"))),
+  );
+  app.post("/v1/projects/:id/jira/import", async (c) => {
+    const body = z
+      .object({ jql: z.string().min(1), review: z.boolean().optional(), postComment: z.boolean().optional() })
+      .parse(await c.req.json());
+    return c.json(await platform.trackers.importJiraStories(c.var.ctx, c.req.param("id"), body.jql, body));
+  });
+  app.post("/v1/defects/:id/sync", async (c) =>
+    c.json(await platform.trackers.pushDefect(c.var.ctx, c.req.param("id"))),
+  );
+
   // Evidence
   app.get("/v1/evidence", async (c) => {
     const q = z.object({ subjectId: z.string().optional() }).parse(c.req.query());

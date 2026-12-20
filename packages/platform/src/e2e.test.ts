@@ -136,3 +136,73 @@ describe("phase-1 acceptance flow", () => {
     expect(bad.map((b) => b.logs.at(-1)?.step)).toEqual([]);
   });
 });
+
+describe("tracker sync", () => {
+  it("files defects in GitHub and Jira, pulls developer closure, verifies and closes everywhere", async () => {
+    const { createFakeTrackers } = await import("@vlayer/integrations");
+    const fake = createFakeTrackers();
+    const p2 = await Platform.create({
+      evidenceSigningKey: "k",
+      llm: createOfflineLLM(),
+      fetch: fake.fetch,
+      publicUrl: "https://qv.example",
+    });
+    const bank2 = await startDemoBank({ bugs: { negativeTransfer: true } });
+    try {
+      const org = await p2.core.orgs.createOrg("T");
+      const c: OrgContext = { orgId: org.id, actor: "user:t", scopes: ["admin"] };
+      const project = await p2.createProject(c, {
+        name: "Bank",
+        baseUrl: bank2.url,
+        openapi: demoBankOpenApi,
+      });
+      await p2.trackers.connect(c, project.id, {
+        system: "github",
+        owner: "acme",
+        repo: "app",
+        token: "ghp_secret",
+      });
+      await p2.trackers.connect(c, project.id, {
+        system: "jira",
+        baseUrl: "https://acme.atlassian.net",
+        email: "qa@acme.test",
+        apiToken: "jira_secret",
+        projectKey: "PAY",
+      });
+      const raw = await p2.core.db.query<{ secret_enc: string }>("SELECT secret_enc FROM integrations");
+      expect(JSON.stringify(raw)).not.toMatch(/ghp_secret|jira_secret/);
+
+      const cases = await p2.generateTestCases(c, project.id);
+      await p2.core.testCases.setStatusMany(
+        c,
+        cases.map((x) => x.id),
+        "approved",
+      );
+      const report = await p2.runTests(c, { projectId: project.id, authHeader: auth });
+      const d = report.defects[0]!.defect;
+      expect(d.externalLinks.map((l) => l.system).sort()).toEqual(["github", "jira"]);
+      expect(fake.gh.size).toBe(1);
+      expect(fake.jira.size).toBe(1);
+
+      // Developer closes the GitHub issue after fixing
+      bank2.bugs.negativeTransfer = false;
+      fake.gh.get(1)!.state = "closed";
+      const changed = await p2.trackers.pull(c, project.id);
+      expect(changed.map((x) => x.status)).toEqual(["fixed"]);
+
+      const v = await p2.verifyDefect(c, d.id, { authHeader: auth });
+      expect(v.defect.status).toBe("closed");
+      expect(fake.jira.get("PAY-101")!.status).toBe("done");
+
+      // Jira story import with review comment posted back
+      const imported = await p2.trackers.importJiraStories(c, project.id, "project = PAY");
+      expect(imported).toHaveLength(2);
+      expect(fake.jira.get("PAY-1")!.comments[0]).toContain("readiness score");
+      const again = await p2.trackers.importJiraStories(c, project.id, "project = PAY", { review: false });
+      expect(again.map((x) => x.requirementId)).toEqual(imported.map((x) => x.requirementId));
+    } finally {
+      await bank2.close();
+      await p2.close();
+    }
+  });
+});

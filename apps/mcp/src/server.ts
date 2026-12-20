@@ -378,6 +378,36 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
   );
 
   server.registerTool(
+    "sync_trackers",
+    {
+      description:
+        "Pull status from the connected Jira / GitHub Issues: defects closed there move to 'fixed' here, ready for verify_defect.",
+      inputSchema: { projectId: z.string() },
+    },
+    (a) =>
+      safe(async () =>
+        (await platform.trackers.pull(ctx, a.projectId)).map((d) => ({ key: d.key, status: d.status })),
+      ),
+  );
+
+  server.registerTool(
+    "import_jira_stories",
+    {
+      description:
+        "Import Jira stories by JQL as requirements, review each one, and post the readiness score back to Jira as a comment.",
+      inputSchema: {
+        projectId: z.string(),
+        jql: z.string().describe('e.g. "project = PAY AND issuetype = Story AND sprint in openSprints()"'),
+        postComment: z.boolean().default(true),
+      },
+    },
+    (a) =>
+      safe(() =>
+        platform.trackers.importJiraStories(ctx, a.projectId, a.jql, { postComment: a.postComment }),
+      ),
+  );
+
+  server.registerTool(
     "verify_evidence",
     {
       description: "Check that the audit trail (hash chain and signatures) is intact.",

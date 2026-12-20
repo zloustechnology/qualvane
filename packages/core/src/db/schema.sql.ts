@@ -149,4 +149,20 @@ CREATE TABLE llm_calls (
 );
 `,
   },
+  {
+    id: "0002_integrations",
+    sql: `
+CREATE TABLE integrations (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  system TEXT NOT NULL,
+  config JSONB NOT NULL,
+  secret_enc TEXT NOT NULL,
+  auto_create BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (project_id, system)
+);
+`,
+  },
 ];

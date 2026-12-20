@@ -8,6 +8,8 @@ export async function platformFromEnv(): Promise<Platform> {
     databaseUrl: process.env.DATABASE_URL || undefined,
     dataDir: process.env.DATABASE_URL ? undefined : (process.env.VLAYER_DATA_DIR ?? ".data/db"),
     evidenceSigningKey: process.env.EVIDENCE_SIGNING_KEY || "dev-only-change-me",
+    secretsKey: process.env.SECRETS_KEY || undefined,
+    publicUrl: process.env.PUBLIC_URL || undefined,
     llm: llmFromEnv(createOfflineLLM()),
   });
 }

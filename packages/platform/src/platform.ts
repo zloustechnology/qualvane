@@ -22,9 +22,11 @@ import {
   type Run,
   type RunResult,
   requireScope,
+  SecretBox,
   type TestCase,
   ValidationError,
 } from "@vlayer/core";
+import type { Fetch } from "@vlayer/integrations";
 import {
   generateTestData,
   listOperations,
@@ -35,12 +37,19 @@ import {
   type TestDataRequest,
 } from "@vlayer/mock";
 import { executeApiTest, exportTests } from "@vlayer/runner";
+import { TrackerSync } from "./trackers.js";
 
 export interface PlatformConfig {
   databaseUrl?: string | undefined;
   dataDir?: string | undefined;
   evidenceSigningKey: string;
+  /** Key for sealing integration credentials. Defaults to the evidence key (set both in production). */
+  secretsKey?: string | undefined;
   llm: LLM;
+  /** Public URL of this deployment, used in links from external issues. */
+  publicUrl?: string | undefined;
+  /** HTTP client for integrations (tests inject a fake). */
+  fetch?: Fetch;
 }
 
 export interface RunTestsInput {
@@ -69,16 +78,39 @@ export interface RunReport {
  */
 export class Platform {
   readonly mocks = new Map<string, MockServer>();
+  readonly trackers: TrackerSync;
 
   private constructor(
     readonly core: CoreServices,
     readonly llm: ModelGateway,
-  ) {}
+    cfg: PlatformConfig,
+  ) {
+    this.trackers = new TrackerSync(
+      this,
+      new SecretBox(cfg.secretsKey || cfg.evidenceSigningKey),
+      cfg.fetch ?? fetch,
+      cfg.publicUrl,
+    );
+  }
 
   static async create(cfg: PlatformConfig): Promise<Platform> {
     const db = await openDb({ url: cfg.databaseUrl, dataDir: cfg.dataDir });
     const core = createCoreServices(db, { evidenceSigningKey: cfg.evidenceSigningKey });
-    return new Platform(core, new ModelGateway(cfg.llm, db));
+    return new Platform(core, new ModelGateway(cfg.llm, db), cfg);
+  }
+
+  /** Mirrors a defect to connected trackers; integration failures are recorded, never fatal to a run. */
+  private async syncSafely(
+    ctx: OrgContext,
+    defectId: string,
+    opts: { onlyAuto?: boolean; note?: string } = {},
+  ) {
+    try {
+      return await this.trackers.pushDefect(ctx, defectId, opts);
+    } catch (e) {
+      await this.core.defects.comment(ctx, defectId, `Tracker sync failed: ${(e as Error).message}`);
+      return null;
+    }
   }
 
   async close(): Promise<void> {
@@ -275,6 +307,11 @@ export class Platform {
       results.push(result);
     }
 
+    for (const d of defects) {
+      const synced = await this.syncSafely(ctx, d.defect.id, { onlyAuto: true });
+      if (synced) d.defect = synced;
+    }
+
     const finished = await this.core.runs.finish(ctx, run.id);
     await this.core.evidence.append(ctx, "run.completed", run.id, {
       projectId: project.id,
@@ -349,6 +386,7 @@ export class Platform {
     } else {
       await this.core.defects.comment(ctx, cur.id, `${note} Still failing.`);
     }
+    if (cur.externalLinks.length) cur = (await this.syncSafely(ctx, cur.id, { note })) ?? cur;
     return { defect: cur, passed, report };
   }
 

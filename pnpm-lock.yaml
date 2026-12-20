@@ -148,6 +148,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/integrations:
+    dependencies:
+      '@vlayer/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/mock:
     dependencies:
       '@vlayer/core':
@@ -168,6 +177,9 @@ importers:
       '@vlayer/core':
         specifier: workspace:*
         version: link:../core
+      '@vlayer/integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@vlayer/mock':
         specifier: workspace:*
         version: link:../mock

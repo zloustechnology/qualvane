@@ -114,11 +114,12 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.get("/projects/:id", async (c) => {
     const ctx = c.var.ctx;
     const p = await core.projects.get(ctx, c.req.param("id"));
-    const [reqs, cases, runs, defects] = await Promise.all([
+    const [reqs, cases, runs, defects, integrations] = await Promise.all([
       core.requirements.list(ctx, p.id),
       core.testCases.list(ctx, { projectId: p.id }),
       core.runs.list(ctx, p.id, 20),
       core.defects.list(ctx, { projectId: p.id }),
+      platform.trackers.list(ctx, p.id),
     ]);
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
@@ -167,7 +168,29 @@ export function createConsole(platform: Platform): Hono<Env> {
         ${drafts.length ? html` <form class="inline" method="post" action="/console/projects/${p.id}/approve-drafts"><button class="secondary">Approve all ${drafts.length} drafts</button></form>` : ""}</p>
         <table><tr><th>Status</th><th>Priority</th><th>Case</th><th>Type</th><th></th></tr>${[...drafts, ...cases.filter((x) => x.status !== "draft")].map(caseRow)}</table>
 
-        <h2>Defects</h2>${defectTable(defects)}`,
+        <h2>Defects</h2>${defectTable(defects)}
+
+        <h2>Integrations</h2>
+        <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
+        ${
+          integrations.length
+            ? html`<table><tr><th>System</th><th>Settings</th><th>Auto-create issues</th><th></th></tr>${integrations.map((i) => html`<tr><td>${i.system}</td><td><code>${JSON.stringify(i.config)}</code></td><td>${i.autoCreate ? "yes" : "no"}</td><td><form class="inline" method="post" action="/console/projects/${p.id}/integrations/${i.system}/delete"><button class="secondary">Disconnect</button></form></td></tr>`)}</table>
+          <p><form class="inline" method="post" action="/console/projects/${p.id}/integrations/pull"><button class="secondary">Pull status from trackers</button></form></p>`
+            : ""
+        }
+        ${integrations.some((i) => i.system === "jira") ? html`<form method="post" action="/console/projects/${p.id}/jira/import" class="card"><label>Import and review Jira stories (JQL)</label><input name="jql" value="project = ${String((integrations.find((i) => i.system === "jira")?.config as { projectKey?: string })?.projectKey ?? "")} AND issuetype = Story AND updated >= -14d"><p><button>Import and review</button></p></form>` : ""}
+        <div class="grid g2">
+          <form method="post" action="/console/projects/${p.id}/integrations" class="card"><input type="hidden" name="system" value="jira"><div class="eyebrow">Connect Jira Cloud</div>
+            <label>Site URL</label><input name="baseUrl" type="url" placeholder="https://acme.atlassian.net" required>
+            <label>Account email</label><input name="email" type="email" required>
+            <label>API token</label><input name="apiToken" type="password" autocomplete="off" required>
+            <label>Project key for bugs</label><input name="projectKey" placeholder="PAY" required>
+            <p><button>Connect Jira</button></p></form>
+          <form method="post" action="/console/projects/${p.id}/integrations" class="card"><input type="hidden" name="system" value="github"><div class="eyebrow">Connect GitHub Issues</div>
+            <label>Owner</label><input name="owner" required><label>Repository</label><input name="repo" required>
+            <label>Token (Issues read and write)</label><input name="token" type="password" autocomplete="off" required>
+            <p><button>Connect GitHub</button></p></form>
+        </div>`,
         c.req.query("m"),
       ),
     );
@@ -188,6 +211,31 @@ export function createConsole(platform: Platform): Hono<Env> {
     );
     return c.redirect(
       `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Approved ${drafts.length} test case(s).`)}`,
+    );
+  });
+  app.post("/projects/:id/integrations", async (c) => {
+    const b = await c.req.parseBody();
+    const fields = Object.fromEntries(Object.entries(b).filter(([, v]) => typeof v === "string" && v !== ""));
+    await platform.trackers.connect(c.var.ctx, c.req.param("id"), fields);
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Connected ${String(b.system)}.`)}`,
+    );
+  });
+  app.post("/projects/:id/integrations/:system/delete", async (c) => {
+    await platform.trackers.disconnect(c.var.ctx, c.req.param("id"), c.req.param("system"));
+    return c.redirect(`/console/projects/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/integrations/pull", async (c) => {
+    const changed = await platform.trackers.pull(c.var.ctx, c.req.param("id"));
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`${changed.length} defect(s) updated from trackers.`)}`,
+    );
+  });
+  app.post("/projects/:id/jira/import", async (c) => {
+    const jql = str((await c.req.parseBody()).jql);
+    const out = await platform.trackers.importJiraStories(c.var.ctx, c.req.param("id"), jql);
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Imported and reviewed ${out.length} stor(ies).`)}`,
     );
   });
   app.post("/test-cases/:id/status", async (c) => {
