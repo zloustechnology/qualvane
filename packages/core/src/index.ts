@@ -5,6 +5,7 @@ export * from "./cron.js";
 export * from "./db/index.js";
 export * from "./domain/index.js";
 export * from "./ids.js";
+export * from "./ipallow.js";
 export * from "./jsonschema.js";
 export * from "./llm/index.js";
 export * from "./mask.js";

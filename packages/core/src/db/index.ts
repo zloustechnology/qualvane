@@ -71,12 +71,19 @@ export interface OpenDbOptions {
   url?: string | undefined;
   /** PGlite data directory. Omit for in-memory. */
   dataDir?: string | undefined;
+  /** PEM CA bundle to verify the Postgres server certificate (e.g. the AWS RDS bundle). Enables TLS. */
+  ca?: string | undefined;
 }
 
 export async function openDb(opts: OpenDbOptions = {}): Promise<Db> {
   let db: Db;
   if (opts.url) {
-    db = new NodePgDb(new pg.Pool({ connectionString: opts.url }));
+    db = new NodePgDb(
+      new pg.Pool({
+        connectionString: opts.url,
+        ...(opts.ca ? { ssl: { ca: opts.ca, rejectUnauthorized: true } } : {}),
+      }),
+    );
   } else {
     if (opts.dataDir) mkdirSync(opts.dataDir, { recursive: true });
     const lite = new PGlite(opts.dataDir);
@@ -87,16 +94,23 @@ export async function openDb(opts: OpenDbOptions = {}): Promise<Db> {
   return db;
 }
 
+/** Lock id that serialises migrations when several processes (web, workers) start at once. */
+const MIGRATION_LOCK = 7_244_213;
+
 export async function migrate(db: Db): Promise<void> {
-  await db.exec(
-    "CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
-  );
-  const done = new Set((await db.query<{ id: string }>("SELECT id FROM schema_migrations")).map((r) => r.id));
-  for (const m of MIGRATIONS) {
-    if (done.has(m.id)) continue;
-    await db.tx(async (t) => {
+  // One transaction holding an advisory lock: a second process waits, then sees the work done.
+  await db.tx(async (t) => {
+    await t.query("SELECT pg_advisory_xact_lock($1)", [MIGRATION_LOCK]);
+    await t.exec(
+      "CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+    );
+    const done = new Set(
+      (await t.query<{ id: string }>("SELECT id FROM schema_migrations")).map((r) => r.id),
+    );
+    for (const m of MIGRATIONS) {
+      if (done.has(m.id)) continue;
       await t.exec(m.sql);
       await t.query("INSERT INTO schema_migrations (id) VALUES ($1)", [m.id]);
-    });
-  }
+    }
+  });
 }

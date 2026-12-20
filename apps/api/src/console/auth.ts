@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { BRAND, type OrgContext, type User } from "@qualvane/core";
+import { BRAND, ipAllowed, type OrgContext, type User } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { type NetOptions, requestIp } from "../net.js";
 import { html, layout } from "./html.js";
 
 export type ConsoleEnv = { Variables: { ctx: OrgContext; user: User | undefined } };
@@ -65,10 +66,20 @@ function keepCookie(c: Context, value: string, maxAgeSec?: number): void {
 export function mountAuth(
   app: Hono<ConsoleEnv>,
   platform: Platform,
-  opts: { setupToken?: string | undefined; limiter?: LoginLimiter } = {},
+  opts: { setupToken?: string | undefined; limiter?: LoginLimiter } & NetOptions = {},
 ): void {
   const { core } = platform;
   const limiter = opts.limiter ?? new LoginLimiter();
+  const blockedPage = () =>
+    layout(
+      "Not allowed",
+      html`<div style="max-width:520px"><h1>Not allowed from this network</h1>
+      <p>Your organization only allows ${BRAND.name} from its own networks. Connect through your company network or VPN and try again.</p></div>`,
+      { nav: false },
+    );
+  const orgAllows = async (c: Context, orgId: string) =>
+    ipAllowed(requestIp(c, opts), await core.orgs.getIpAllowlist(orgId));
+
   const needsSetupToken = Boolean(opts.setupToken) || process.env.NODE_ENV === "production";
 
   const loginPage = (flash?: string, noUsers = false) =>
@@ -101,10 +112,12 @@ export function mountAuth(
       const limitKey = clientKey(c, "apikey");
       if (limiter.blocked(limitKey))
         return c.html(loginPage("Too many attempts. Try again in 15 minutes."), 429);
-      if (!(await core.orgs.authenticate(key))) {
+      const keyCtx = await core.orgs.authenticate(key);
+      if (!keyCtx) {
         limiter.fail(limitKey);
         return c.redirect("/console/login?e=1");
       }
+      if (!(await orgAllows(c, keyCtx.orgId))) return c.html(blockedPage(), 403);
       keepCookie(c, key);
       return c.redirect("/console");
     }
@@ -118,6 +131,7 @@ export function mountAuth(
       return c.redirect("/console/login?e=1");
     }
     limiter.reset(limitKey);
+    if (!(await orgAllows(c, user.orgId))) return c.html(blockedPage(), 403);
     const s = await core.users.createSession(user);
     keepCookie(c, s.token, 12 * 3600);
     return c.redirect("/console");
@@ -197,6 +211,7 @@ export function mountAuth(
     const token = c.req.param("token");
     const inv = await core.users.findInvite(token);
     if (!inv) return c.redirect(`/console/invite/${token}`);
+    if (!(await orgAllows(c, inv.orgId))) return c.html(blockedPage(), 403);
     const b = await c.req.parseBody();
     try {
       const user = await core.users.acceptInvite(token, {
@@ -216,12 +231,14 @@ export function mountAuth(
     if (token?.startsWith("qvs_")) {
       const s = await core.users.authenticateSession(token);
       if (!s) return c.redirect("/console/login");
+      if (!(await orgAllows(c, s.orgId))) return c.html(blockedPage(), 403);
       c.set("ctx", { orgId: s.orgId, actor: s.actor, scopes: s.scopes });
       c.set("user", s.user);
       return next();
     }
     const ctx = token ? await core.orgs.authenticate(token) : null;
     if (!ctx) return c.redirect("/console/login");
+    if (!(await orgAllows(c, ctx.orgId))) return c.html(blockedPage(), 403);
     c.set("ctx", { ...ctx, actor: `console:${ctx.actor}` });
     c.set("user", undefined);
     await next();

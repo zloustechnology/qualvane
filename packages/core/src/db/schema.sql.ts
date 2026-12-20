@@ -306,4 +306,8 @@ CREATE TABLE webhook_deliveries (
 CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, created_at DESC);
 `,
   },
+  {
+    id: "0008_ip_allowlist",
+    sql: `ALTER TABLE orgs ADD COLUMN ip_allowlist JSONB;`,
+  },
 ];

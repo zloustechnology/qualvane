@@ -391,6 +391,7 @@ export const EvidenceKind = z.enum([
   "change.reviewed",
   "run.completed",
   "security.scanned",
+  "tenant.imported",
   "testcase.approved",
   "testcase.rejected",
   "requirement.reviewed",

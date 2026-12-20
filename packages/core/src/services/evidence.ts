@@ -175,4 +175,30 @@ export class EvidenceService {
     }
     return { valid: true, count: rows.length, brokenAt: null, headHash: prev };
   }
+
+  /**
+   * Re-signs an org's chain with this server's key after a tenant moves here. Refuses unless every
+   * record's hash chain is intact, so the move cannot hide tampering: hashes stay as they were.
+   */
+  async resignImported(orgId: string): Promise<{ count: number; headHash: string }> {
+    const rows = await this.db.query<Row>("SELECT * FROM evidence_records WHERE org_id=$1 ORDER BY seq", [
+      orgId,
+    ]);
+    let prev = GENESIS;
+    let expectedSeq = 1;
+    for (const row of rows) {
+      const r = toRecord(row);
+      if (r.seq !== expectedSeq || r.prevHash !== prev || EvidenceService.contentHash(prev, r) !== r.hash) {
+        throw new Error(`imported audit trail is broken at record ${r.seq}`);
+      }
+      prev = r.hash;
+      expectedSeq++;
+    }
+    await this.db.tx(async (t) => {
+      for (const row of rows) {
+        await t.query("UPDATE evidence_records SET signature=$1 WHERE id=$2", [this.sign(row.hash), row.id]);
+      }
+    });
+    return { count: rows.length, headHash: prev };
+  }
 }
