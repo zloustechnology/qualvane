@@ -6,6 +6,7 @@ import { ProjectService } from "./projects.js";
 import { RequirementService } from "./requirements.js";
 import { RunService } from "./runs.js";
 import { TestCaseService } from "./testcases.js";
+import { UserService } from "./users.js";
 
 export * from "./defects.js";
 export * from "./evidence.js";
@@ -14,6 +15,7 @@ export * from "./projects.js";
 export * from "./requirements.js";
 export * from "./runs.js";
 export * from "./testcases.js";
+export * from "./users.js";
 
 export interface CoreServices {
   db: Db;
@@ -24,6 +26,7 @@ export interface CoreServices {
   runs: RunService;
   defects: DefectService;
   evidence: EvidenceService;
+  users: UserService;
 }
 
 export function createCoreServices(db: Db, opts: { evidenceSigningKey: string }): CoreServices {
@@ -37,5 +40,6 @@ export function createCoreServices(db: Db, opts: { evidenceSigningKey: string })
     testCases: new TestCaseService(db, evidence),
     runs: new RunService(db),
     defects: new DefectService(db, evidence),
+    users: new UserService(db, evidence),
   };
 }

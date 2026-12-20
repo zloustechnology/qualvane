@@ -80,3 +80,12 @@ Known gaps / next:
 - Saved data sets per project (`data_sets` table, upsert by name, evidence record). API `/v1/projects/:id/data-sets`, MCP `create_data_set` / `get_data_set`, console section.
 - Stateful mocks: `stateful: true` remembers POSTs and supports GET/PUT/PATCH/DELETE by id; `dataSetId` serves a data set's collections at the matching spec paths. MCP `start_mock` takes both.
 - Gaps: production-derived data (subsetting + masking inside the customer's network) is a later phase.
+
+## 2026-12-20: M12 accounts, roles and AI budget
+
+- People: `users` (scrypt password hashes), `sessions` (12 h, only token hashes stored), `invites` (7 days, one-time link). `UserService` in core. Roles map to scopes: owner/admin = admin, qa = read+write+run, developer = read+run, viewer = read. Agents keep using scoped API keys (`qvk_...`, was `vlk_`).
+- Console: email + password sign-in (API key still works under "Sign in with an API key instead"), 5 failed attempts per client and email lock that pair for 15 minutes, first-run `/console/setup` (needs `QUALVANE_SETUP_TOKEN` when set, and always in production; the owner joins the server's first org), `/console/invite/:token`, Team page (roles, enable/disable, invites, AI budget, change own password). At least one active owner is always kept.
+- API: session tokens work as Bearer tokens; `/v1/users`, `/v1/invites`, `/v1/org/ai-usage`, `PUT /v1/org/ai-budget`. Over budget returns 402 `ai_budget_reached`.
+- AI budget: `ModelGateway` refuses calls once this month's `llm_calls` cost reaches the org's cap. Change review and failure triage fall back to their rule-based results, so runs never fail because of the cap.
+- Every people change writes an `access.changed` evidence record.
+- Gaps: no SSO/SAML, no email sending (invite links are shown once to the admin), no password reset by email (an admin can disable and re-invite).

@@ -21,7 +21,7 @@ With `ANTHROPIC_API_KEY` set, requirement reviews, LLM test design and ambiguous
 
 ```bash
 pnpm --filter @qualvane/api start               # prints an admin API key on first start
-export QUALVANE_URL=http://localhost:4000 QUALVANE_API_KEY=vlk_...
+export QUALVANE_URL=http://localhost:4000 QUALVANE_API_KEY=qvk_...
 PORT=4100 BUG_NEGATIVE=1 pnpm --filter @qualvane/demo-bank start    # optional: an app to test
 
 alias qualvane="npx tsx apps/cli/src/main.ts"

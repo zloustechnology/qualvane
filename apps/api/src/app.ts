@@ -1,10 +1,12 @@
 import {
   BRAND,
+  BudgetExceededError,
   CreateRequirementInput,
   DefectStatus,
   ForbiddenError,
   NotFoundError,
   type OrgContext,
+  Role,
   Severity,
   UiStep,
   ValidationError,
@@ -23,7 +25,12 @@ const RunInput = z.object({
   tag: z.string().optional(),
 });
 
-export function createApp(platform: Platform): Hono<Env> {
+export interface AppOptions {
+  /** Required to run first-time setup in the console when set (always set it in production). */
+  setupToken?: string | undefined;
+}
+
+export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> {
   const app = new Hono<Env>();
   const { core } = platform;
 
@@ -33,22 +40,59 @@ export function createApp(platform: Platform): Hono<Env> {
       return c.json({ error: "validation_failed", message: err.message }, 400);
     if (err instanceof NotFoundError) return c.json({ error: "not_found", message: err.message }, 404);
     if (err instanceof ForbiddenError) return c.json({ error: "forbidden", message: err.message }, 403);
+    if (err instanceof BudgetExceededError)
+      return c.json({ error: "ai_budget_reached", message: err.message }, 402);
     console.error(err);
     return c.json({ error: "internal_error" }, 500);
   });
 
   app.get("/health", (c) => c.json({ ok: true, name: BRAND.name }));
-  app.route("/console", createConsole(platform));
+  app.route("/console", createConsole(platform, opts));
   app.get("/", (c) => c.redirect("/console"));
   app.get("/openapi.json", (c) => c.json(openApiDocument()));
 
   app.use("/v1/*", async (c, next) => {
     const header = c.req.header("authorization") ?? "";
     const key = header.startsWith("Bearer ") ? header.slice(7) : (c.req.header("x-api-key") ?? "");
-    const ctx = key ? await core.orgs.authenticate(key) : null;
+    const ctx = !key
+      ? null
+      : key.startsWith("qvs_")
+        ? await core.users.authenticateSession(key)
+        : await core.orgs.authenticate(key);
     if (!ctx) return c.json({ error: "unauthorized" }, 401);
-    c.set("ctx", ctx);
+    c.set("ctx", { orgId: ctx.orgId, actor: ctx.actor, scopes: ctx.scopes });
     await next();
+  });
+
+  // People, roles, invites, AI budget
+  app.get("/v1/users", async (c) => c.json(await core.users.list(c.var.ctx)));
+  app.post("/v1/users", async (c) => {
+    const body = z
+      .object({ email: z.string().email(), name: z.string().min(1), password: z.string(), role: Role })
+      .parse(await c.req.json());
+    return c.json(await core.users.create(c.var.ctx, body), 201);
+  });
+  app.patch("/v1/users/:id", async (c) => {
+    const body = z
+      .object({ role: Role.optional(), disabled: z.boolean().optional() })
+      .parse(await c.req.json());
+    const id = c.req.param("id");
+    if (body.role) await core.users.setRole(c.var.ctx, id, body.role);
+    if (body.disabled !== undefined) await core.users.setDisabled(c.var.ctx, id, body.disabled);
+    return c.json(await core.users.get(c.var.ctx, id));
+  });
+  app.get("/v1/invites", async (c) => c.json(await core.users.listInvites(c.var.ctx)));
+  app.post("/v1/invites", async (c) => {
+    const body = z.object({ email: z.string().email(), role: Role }).parse(await c.req.json());
+    const inv = await core.users.createInvite(c.var.ctx, body);
+    const url = `${new URL(c.req.url).origin}/console/invite/${inv.token}`;
+    return c.json({ ...inv, url }, 201);
+  });
+  app.get("/v1/org/ai-usage", async (c) => c.json(await core.users.llmUsage(c.var.ctx)));
+  app.put("/v1/org/ai-budget", async (c) => {
+    const body = z.object({ usd: z.number().min(0).nullable() }).parse(await c.req.json());
+    await core.users.setLlmBudget(c.var.ctx, body.usd);
+    return c.json(await core.users.llmUsage(c.var.ctx));
   });
 
   // Projects
