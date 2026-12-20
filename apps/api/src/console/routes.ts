@@ -7,6 +7,7 @@ import {
   type OrgContext,
   type TestCase,
   UiStep,
+  ValidationError,
 } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
@@ -15,6 +16,7 @@ import type { NetOptions } from "../net.js";
 import { type ConsoleEnv, type LoginLimiter, mountAuth } from "./auth.js";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
 import { mountKnowledge } from "./knowledge.js";
+import { setupGuide } from "./setup.js";
 import { mountTeam } from "./team.js";
 
 type Env = ConsoleEnv;
@@ -94,6 +96,17 @@ export function createConsole(
     });
     return c.redirect(`/console/projects/${p.id}`);
   });
+  app.post("/projects/:id/settings", async (c) => {
+    const b = await c.req.parseBody();
+    const baseUrl = opt(b.baseUrl);
+    if (baseUrl && !/^https?:\/\//i.test(baseUrl))
+      throw new ValidationError("The app address must start with http:// or https://");
+    const p = await core.projects.update(c.var.ctx, c.req.param("id"), {
+      ...(opt(b.name) ? { name: str(b.name) } : {}),
+      baseUrl: baseUrl ?? null,
+    });
+    return c.redirect(`/console/projects/${p.id}?m=${encodeURIComponent("Settings saved.")}`);
+  });
   app.post("/projects/:id/safe-mode", async (c) => {
     const b = await c.req.parseBody();
     const on = str(b.on) === "1";
@@ -117,6 +130,7 @@ export function createConsole(
     const changes = await platform.changes.list(ctx, p.id, 10);
     const dataSets = await platform.dataSets.list(ctx, p.id);
     const schedules = await platform.schedules.list(ctx, p.id);
+    const repos = await platform.knowledge.listRepos(ctx, p.id);
     const scan = scans[0];
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
@@ -131,7 +145,14 @@ export function createConsole(
     return c.html(
       page(
         p.name,
-        html`<p class="eyebrow">Project</p><h1>${p.name}${p.safeMode ? html` <span class="badge pass" title="Only tests that view pages, read data or sign in will run">Safe mode: read-only</span>` : ""}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"} · <a href="/console/projects/${p.id}/learn">Learn stories, code and existing tests</a></p>
+        html`<p class="eyebrow">Project</p><h1>${p.name}${p.safeMode ? html` <span class="badge pass" title="Only tests that view pages, read data or sign in will run">Safe mode: read-only</span>` : ""}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"} · <a href="/console/projects/${p.id}/learn">Learn stories, code and existing tests</a> · <a href="#settings">Settings</a></p>
+        ${setupGuide({ project: p, requirements: reqs, cases, runs, trackers: integrations.length, repos: repos.length, offlineAi: platform.llm.isFake })}
+        <details class="card" id="settings"${p.baseUrl ? "" : " open"}><summary><strong>Project settings</strong></summary>
+          <form method="post" action="/console/projects/${p.id}/settings"><div class="grid g2">
+          <div><label>Name</label><input name="name" value="${p.name}" required></div>
+          <div><label>Address of the app under test</label><input name="baseUrl" type="url" value="${p.baseUrl ?? ""}" placeholder="http://localhost:8081"></div></div>
+          <p class="muted" style="font-size:13px">The address you open the app at in your browser. Tests and AI browser sessions start here.</p>
+          <p><button>Save settings</button></p></form></details>
         <div class="grid g4">
           <div class="card"><div class="eyebrow">Requirements</div><div class="stat">${reqs.length}</div></div>
           <div class="card"><div class="eyebrow">Approved tests</div><div class="stat">${approved.length}</div></div>
@@ -139,8 +160,8 @@ export function createConsole(
           <div class="card"><div class="eyebrow">Open defects</div><div class="stat">${defects.filter((d) => !["closed", "verified"].includes(d.status)).length}</div></div>
         </div>
 
-        <h2>Run tests</h2>
-        <form method="post" action="/console/projects/${p.id}/safe-mode" class="card"><div class="eyebrow">Safe mode (read-only)</div>
+        <h2 id="run">Run tests</h2>
+        <form method="post" action="/console/projects/${p.id}/safe-mode" class="card" id="safe-mode"><div class="eyebrow">Safe mode (read-only)</div>
           <p class="muted">${
             p.safeMode
               ? "On. Only tests that open pages, read data or sign in will run. Tests that would create, change or delete data are skipped, and the browser blocks any write the app still tries."
@@ -175,7 +196,7 @@ export function createConsole(
           <label>Diff (paste the output of <code>git diff</code>)</label><textarea name="diff" rows="5" required style="font-family:var(--mono, monospace)"></textarea>
           <p><button>Review change</button></p></form>
 
-        <h2>Requirements</h2>
+        <h2 id="requirements">Requirements</h2>
         <table><tr><th>Score</th><th>Requirement</th><th>Source</th></tr>
         ${reqs.map((r) => html`<tr><td>${scoreBadge(r.latestScore)}</td><td><a href="/console/requirements/${r.id}">${r.title}</a></td><td>${r.externalKey ?? r.source}</td></tr>`)}</table>
         <form method="post" action="/console/requirements" class="card"><input type="hidden" name="projectId" value="${p.id}">
@@ -184,12 +205,12 @@ export function createConsole(
           <label>Acceptance criteria (optional)</label><textarea name="acceptanceCriteria" rows="3"></textarea>
           <p><button>Add and review</button></p></form>
 
-        <h2>Test cases</h2>
+        <h2 id="tests">Test cases</h2>
         <p>${p.openapi ? html`<form class="inline" method="post" action="/console/projects/${p.id}/generate"><button>Generate from API spec</button></form>` : html`<span class="muted">Import an API spec to generate API tests.</span>`}
         ${drafts.length ? html` <form class="inline" method="post" action="/console/projects/${p.id}/approve-drafts"><button class="secondary">Approve all ${drafts.length} drafts</button></form>` : ""}</p>
         <table><tr><th>Status</th><th>Priority</th><th>Case</th><th>Type</th><th></th></tr>${[...drafts, ...cases.filter((x) => x.status !== "draft")].map(caseRow)}</table>
 
-        <form method="post" action="/console/projects/${p.id}/ui-tests" class="card"><div class="eyebrow">Write a browser test with AI</div>
+        <form method="post" action="/console/projects/${p.id}/ui-tests" class="card" id="ui-test"><div class="eyebrow">Write a browser test with AI</div>
           <label>What should the test check? (include test login details if needed)</label><textarea name="intent" rows="2" required placeholder="Log in as noa/demo, transfer -5 EUR; it must be rejected"></textarea>
           <label>Start page</label><input name="startPath" value="/" placeholder="/login">
           <p><button>Explore and record test</button></p></form>
@@ -277,7 +298,7 @@ export function createConsole(
           <p class="muted">Examples: <code>0 2 * * *</code> nightly 02:00, <code>*/30 * * * 1-5</code> every 30 minutes on weekdays.</p>
           <p><button>Create schedule</button></p></form>
 
-        <h2>Integrations</h2>
+        <h2 id="integrations">Integrations</h2>
         <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
         ${
           integrations.length
@@ -552,24 +573,59 @@ export function createConsole(
       page(
         r.title,
         html`<p class="eyebrow"><a href="/console/projects/${r.projectId}">Project</a> / Requirement</p><h1>${r.title}</h1>
-        <div class="grid g2"><div class="card"><div class="eyebrow">As written</div><p>${r.description || html`<span class="muted">(no description)</span>`}</p>
-        ${r.acceptanceCriteria ? html`<div class="eyebrow">Acceptance criteria</div><pre>${r.acceptanceCriteria}</pre>` : ""}</div>
+        <div class="grid g2"><div class="card"><div class="eyebrow">As written</div><p style="white-space:pre-wrap">${r.description || html`<span class="muted">(no description)</span>`}</p>
+        ${r.acceptanceCriteria ? html`<div class="eyebrow">Acceptance criteria</div><pre>${r.acceptanceCriteria}</pre>` : ""}
+        <details><summary>Edit this requirement</summary><form method="post" action="/console/requirements/${r.id}/edit">
+          <label>Title</label><input name="title" value="${r.title}" required>
+          <label>Description</label><textarea name="description" rows="6">${r.description}</textarea>
+          <label>Acceptance criteria</label><textarea name="acceptanceCriteria" rows="6">${r.acceptanceCriteria ?? ""}</textarea>
+          <p><button>Save and review again</button></p></form></details>
+        ${r.externalKey ? html`<p class="muted" style="font-size:13px">Changes here update the copy in ${BRAND.name}. Copy them to ${r.externalKey} in your tracker too.</p>` : ""}</div>
         <div class="card"><div class="eyebrow">Readiness</div><div class="stat">${rv ? html`${rv.score}<span class="muted" style="font-size:20px">/100</span>` : "-"}</div><p>${rv?.summary ?? ""}</p>
+        ${rv && rv.score < 80 ? html`<p><a href="#rewrite">See the proposed rewrite</a> and apply it, or edit the requirement yourself. Both review it again.</p>` : ""}
         <form method="post" action="/console/requirements/${r.id}/review"><button class="secondary">${rv ? "Review again" : "Review"}</button></form>
         ${rv ? html`<p class="muted" style="font-size:13px">Reviewed by ${rv.model === "fake" ? "offline rules" : rv.model} · AI output, a person decides what to accept.</p>` : ""}</div></div>
         ${
           rv
             ? html`<h2>Findings</h2><table><tr><th>Severity</th><th>Check</th><th>Problem</th><th>Suggestion</th></tr>
           ${rv.findings.map((f) => html`<tr><td>${statusBadge(f.severity)}</td><td><code>${f.check}</code></td><td>${f.quote ? html`<q>${f.quote}</q> ` : ""}${f.problem}</td><td>${f.suggestion}</td></tr>`)}</table>
-          <h2>Proposed rewrite</h2><pre>${rv.proposedDescription}</pre>
+          <h2 id="rewrite">Proposed rewrite</h2>
+          <div class="card"><pre style="white-space:pre-wrap">${rv.proposedDescription}</pre>
+          <p class="muted" style="font-size:13px">Applying replaces the description and acceptance criteria with this rewrite and the criteria below, then reviews it again. Fill in anything in [brackets] afterwards with Edit.</p>
+          <form method="post" action="/console/reviews/${rv.id}/apply"><button>Apply rewrite and review again</button></form></div>
           <h2>Acceptance criteria</h2>
           ${rv.acceptanceCriteria.map((s) => html`<div class="card"><strong>${s.title}</strong><pre>Given ${s.given.join("\n  and ")}\nWhen ${s.when.join("\n  and ")}\nThen ${s.then.join("\n  and ")}</pre></div>`)}
-          <form method="post" action="/console/reviews/${rv.id}/accept"><button>Accept criteria as draft tests</button></form>`
+          <form method="post" action="/console/reviews/${rv.id}/accept"><button class="secondary">Create draft tests from these criteria</button></form>`
             : ""
         }
         <h2>Linked tests</h2><table>${linked.map((t) => html`<tr><td>${statusBadge(t.status)}</td><td>${t.title}</td></tr>`)}</table>`,
         c.req.query("m"),
       ),
+    );
+  });
+  const scoreMsg = (prev: number | null, now: number, blanks: boolean) =>
+    `${prev === null ? `Score ${now}/100` : `Score ${prev} → ${now}/100`}.${blanks ? " Fill in the [bracketed] blanks with Edit, then it is reviewed again." : ""}`;
+  app.post("/reviews/:id/apply", async (c) => {
+    const r = await platform.applyRewrite(c.var.ctx, c.req.param("id"));
+    const blanks = /\[[^\]\n]{2,60}\]/.test(
+      `${r.requirement.description}\n${r.requirement.acceptanceCriteria ?? ""}`,
+    );
+    return c.redirect(
+      `/console/requirements/${r.requirement.id}?m=${encodeURIComponent(`Rewrite applied. ${scoreMsg(r.previousScore, r.review.score, blanks)}`)}`,
+    );
+  });
+  app.post("/requirements/:id/edit", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.updateRequirement(c.var.ctx, c.req.param("id"), {
+      title: str(b.title),
+      description: str(b.description),
+      acceptanceCriteria: opt(b.acceptanceCriteria) ? str(b.acceptanceCriteria) : null,
+    });
+    const blanks = /\[[^\]\n]{2,60}\]/.test(
+      `${r.requirement.description}\n${r.requirement.acceptanceCriteria ?? ""}`,
+    );
+    return c.redirect(
+      `/console/requirements/${r.requirement.id}?m=${encodeURIComponent(`Saved. ${scoreMsg(r.previousScore, r.review.score, blanks)}`)}`,
     );
   });
   app.post("/reviews/:id/accept", async (c) => {

@@ -139,3 +139,11 @@ Known gaps / next:
 - `platform.setSafeMode` writes `project.safe_mode` evidence. API: `safeMode` on `POST/PATCH /v1/projects`. MCP: `set_safe_mode`, `create_project { safeMode }`. Console: checkbox on new project, toggle on the project page, count of tests that will be skipped, reasons on the run page.
 - Try it: docs/LOCAL.md "Testing an app that uses real data". Real-browser test against the demo bank proves balances do not change even when a test submits the form with Enter.
 - Gaps: cannot stop a GET that writes on the server; POST-based reads (GraphQL, Supabase rpc) are blocked; WebSocket messages are not inspected.
+
+## 2026-12-20: M17 guided setup and requirement editing
+
+- Feedback from first real use: setup was not obvious, and approving a review did not change the requirement or its score (the only button turned criteria into draft tests).
+- Project page: "Set up this project" guide (`apps/api/src/console/setup.ts`) with seven required steps and optional ones (safe mode, tracker, code learning, full AI), the next step highlighted and links to the right section; collapses when done. New "Project settings" form (name, app address).
+- Requirement page: "Apply rewrite and review again" (`platform.applyRewrite`), "Edit this requirement" (`platform.updateRequirement`), flash shows "Score A → B". Evidence `requirement.updated`. Tracker-sourced requirements note that the tracker copy needs the same change.
+- Offline reviewer: keeps the story's own role and "so that" benefit, no banking wording in generic stories, and flags [bracketed] blanks (high) and [assumption] marks (medium) so an applied rewrite is not a false 100.
+- Gaps: rewrites are not pushed back to Jira/Azure DevOps/Linear; no diff view between versions.
