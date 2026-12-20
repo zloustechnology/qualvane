@@ -1,0 +1,76 @@
+name: deploy
+# Builds the image, pushes it to Amazon ECR and rolls it out to the ECS services (web + worker).
+# Runs after CI passes on main, or by hand. It does nothing until the repository variables below exist,
+# so it is safe to merge before the AWS account is set up.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables), from `terraform output`:
+#   AWS_DEPLOY_ROLE_ARN   deploy_role_arn
+#   AWS_REGION            e.g. us-east-1
+#   ECR_REPOSITORY_URL    ecr_repository_url
+#   ECS_CLUSTER           cluster_name
+# No AWS keys are stored in GitHub: the job signs in with GitHub's OIDC token.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the image
+        run: |
+          IMAGE="${{ vars.ECR_REPOSITORY_URL }}:${SHA}"
+          if aws ecr describe-images --repository-name "${IMAGE##*/}" --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            echo "Image $SHA already pushed"
+          else
+            docker build -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Roll out web and worker
+        run: |
+          set -euo pipefail
+          CLUSTER="${{ vars.ECS_CLUSTER }}"
+          for svc in web worker; do
+            current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$svc" \
+              --query 'services[0].taskDefinition' --output text)
+            aws ecs describe-task-definition --task-definition "$current" --query taskDefinition > td.json
+            jq --arg img "$IMAGE" '
+              .containerDefinitions[0].image = $img
+              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                    .registeredAt, .registeredBy)' td.json > td-new.json
+            next=$(aws ecs register-task-definition --cli-input-json file://td-new.json \
+              --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$CLUSTER" --service "$svc" --task-definition "$next" >/dev/null
+            echo "$svc -> $next"
+          done
+          aws ecs wait services-stable --cluster "$CLUSTER" --services web worker

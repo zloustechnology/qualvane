@@ -20,13 +20,30 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t qualvane:ci .
-      - name: Smoke test the image
+      - name: Smoke test the image (production mode against Postgres)
         run: |
-          docker run -d --name qv -p 4000:4000 -e EVIDENCE_SIGNING_KEY=ci-only -e QUALVANE_SETUP_TOKEN=ci-only qualvane:ci
+          docker run -d --name qv --network host \
+            -e DATABASE_URL=postgres://postgres:ci-only-password@127.0.0.1:5432/postgres \
+            -e EVIDENCE_SIGNING_KEY="$(openssl rand -base64 48)" -e SECRETS_KEY="$(openssl rand -base64 48)" \
+            -e QUALVANE_SETUP_TOKEN=ci-only qualvane:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:4000/ready
           curl -fsS http://127.0.0.1:4000/ | grep -q "Quality at the speed of AI"
           docker exec qv node -e "require('fs').accessSync(process.env.CHROME_PATH)"
+          docker exec qv node -e "require('fs').accessSync('/opt/rds/global-bundle.pem')"
+          docker logs qv
           docker stop qv
+      - name: Production mode refuses weak settings
+        run: |
+          ! docker run --rm qualvane:ci
