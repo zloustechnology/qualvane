@@ -9,6 +9,7 @@ Definition of done for phase 1: the end-to-end demo in §3 runs from a clean che
 Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a short entry in `docs/PROGRESS.md`.
 
 ### M0 — Foundation
+
 - [ ] Monorepo (pnpm, TypeScript strict, Vitest, Biome), CI workflow
 - [ ] `packages/core`: zod domain schemas, Drizzle schema + migrations, PGlite/Postgres DB factory, OrgContext, API keys
 - [ ] Model gateway with `AnthropicLLM` and `FakeLLM`, cost/usage logging
@@ -16,12 +17,14 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 - [ ] `mask()` for PII/secrets
 
 ### M1 — Requirements quality
+
 - [ ] `reviewRequirement` agent: score, findings per check, rewrite, Given/When/Then criteria
 - [ ] Service + API `POST /v1/requirements`, `POST /v1/requirements/:id/review`
 - [ ] Accepting criteria creates draft TestCases linked to the requirement
 - [ ] MCP tools `review_requirement`, `list_requirements`
 
 ### M2 — Test cases and API test generation
+
 - [ ] Import OpenAPI 3 spec into a project (`POST /v1/projects/:id/openapi`)
 - [ ] Deterministic case designer: per operation, schema/status checks, required-field negative cases, auth check if security defined
 - [ ] LLM case designer (optional, adds business-flow chains and boundary cases)
@@ -30,11 +33,13 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 - [ ] MCP tools `import_openapi`, `generate_test_cases`, `list_test_cases`, `approve_test_case`, `export_tests`
 
 ### M3 — Mocks and test data
+
 - [ ] `packages/mock`: serve any OpenAPI spec as a mock server with schema-valid synthetic responses (seeded, deterministic); per-operation overrides
 - [ ] Synthetic data generator from a JSON schema / named entity, with seed; finance-aware formats (IBAN, currency amounts, masked PAN, dates)
 - [ ] MCP tools `start_mock`, `generate_test_data`
 
 ### M4 — Runs, triage, defects, evidence
+
 - [ ] Runner executes API cases directly (in-process HTTP executor using case definitions), records per-test results and artifacts (request/response, masked)
 - [ ] Run service + API + MCP `run_tests`, `get_run`; run verdict (pass / fail / error)
 - [ ] Triage: rule-based classifier (network/env errors → environment; schema drift on intended change → needs update; retry-pass → flaky) + optional LLM explanation
@@ -44,12 +49,14 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 - [ ] MCP tools `list_defects`, `update_defect`, `verify_defect`, `verify_change` (phase-1 version: runs approved cases for the project and returns verdict + defects)
 
 ### M5 — Demo, CLI, self-test
+
 - [ ] `examples/demo-bank`: tiny banking API (accounts, transfers) with an OpenAPI spec and a seeded bug toggle
 - [ ] `pnpm demo` script: full flow in §3, printing a summary
 - [ ] CLI `vlayer` covering the same flow against the API
 - [ ] Platform self-test: the API's own OpenAPI spec is imported and tested by the platform in CI
 
 ### M6 — Integrations and console (phase 1b, after M5)
+
 - [ ] GitHub Issues two-way defect sync
 - [ ] Jira Cloud: import stories, post review as comment, two-way defect sync
 - [ ] Web console (Next.js): projects, requirements with scores, case review queue, runs, defects board, evidence

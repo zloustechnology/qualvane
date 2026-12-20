@@ -28,6 +28,7 @@
     "@vlayer/core": "workspace:*",
     "@vlayer/demo-bank": "workspace:*",
     "@vlayer/mock": "workspace:*",
-    "@vlayer/runner": "workspace:*"
+    "@vlayer/runner": "workspace:*",
+    "@vlayer/platform": "workspace:*"
   }
 }

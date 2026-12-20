@@ -56,7 +56,10 @@ export class RequirementService {
   async create(ctx: OrgContext, input: unknown): Promise<Requirement> {
     requireScope(ctx, "write");
     const d = CreateRequirementInput.parse(input);
-    const proj = await this.db.query("SELECT 1 FROM projects WHERE id=$1 AND org_id=$2", [d.projectId, ctx.orgId]);
+    const proj = await this.db.query("SELECT 1 FROM projects WHERE id=$1 AND org_id=$2", [
+      d.projectId,
+      ctx.orgId,
+    ]);
     if (!proj[0]) throw new NotFoundError("project", d.projectId);
     const rows = await this.db.query<Row>(
       `INSERT INTO requirements (id, org_id, project_id, title, description, acceptance_criteria, source, external_key)
@@ -77,7 +80,10 @@ export class RequirementService {
 
   async get(ctx: OrgContext, id: string): Promise<Requirement> {
     requireScope(ctx, "read");
-    const rows = await this.db.query<Row>("SELECT * FROM requirements WHERE id=$1 AND org_id=$2", [id, ctx.orgId]);
+    const rows = await this.db.query<Row>("SELECT * FROM requirements WHERE id=$1 AND org_id=$2", [
+      id,
+      ctx.orgId,
+    ]);
     if (!rows[0]) throw new NotFoundError("requirement", id);
     return toReq(rows[0]);
   }
@@ -116,10 +122,10 @@ export class RequirementService {
 
   async getReview(ctx: OrgContext, reviewId: string): Promise<RequirementReview> {
     requireScope(ctx, "read");
-    const rows = await this.db.query<ReviewRow>("SELECT * FROM requirement_reviews WHERE id=$1 AND org_id=$2", [
-      reviewId,
-      ctx.orgId,
-    ]);
+    const rows = await this.db.query<ReviewRow>(
+      "SELECT * FROM requirement_reviews WHERE id=$1 AND org_id=$2",
+      [reviewId, ctx.orgId],
+    );
     if (!rows[0]) throw new NotFoundError("review", reviewId);
     return toReview(rows[0]);
   }

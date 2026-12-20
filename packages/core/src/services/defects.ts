@@ -139,7 +139,10 @@ export class DefectService {
     requireScope(ctx, "read");
     const m = /^DEF-(\d+)$/i.exec(idOrKey);
     const rows = m
-      ? await this.db.query<Row>("SELECT * FROM defects WHERE seq=$1 AND org_id=$2", [Number(m[1]), ctx.orgId])
+      ? await this.db.query<Row>("SELECT * FROM defects WHERE seq=$1 AND org_id=$2", [
+          Number(m[1]),
+          ctx.orgId,
+        ])
       : await this.db.query<Row>("SELECT * FROM defects WHERE id=$1 AND org_id=$2", [idOrKey, ctx.orgId]);
     if (!rows[0]) throw new NotFoundError("defect", idOrKey);
     return toDefect(rows[0]);
@@ -157,7 +160,10 @@ export class DefectService {
       params.push(f.status);
       where.push(`status=$${params.length}`);
     }
-    const rows = await this.db.query<Row>(`SELECT * FROM defects WHERE ${where.join(" AND ")} ORDER BY seq`, params);
+    const rows = await this.db.query<Row>(
+      `SELECT * FROM defects WHERE ${where.join(" AND ")} ORDER BY seq`,
+      params,
+    );
     return rows.map(toDefect);
   }
 
@@ -173,7 +179,12 @@ export class DefectService {
       [to, cur.id, ctx.orgId],
     );
     if (note) await this.comment(ctx, cur.id, note);
-    await this.evidence.append(ctx, "defect.transitioned", cur.id, { key: cur.key, from: cur.status, to, note });
+    await this.evidence.append(ctx, "defect.transitioned", cur.id, {
+      key: cur.key,
+      from: cur.status,
+      to,
+      note,
+    });
     return toDefect(rows[0]!);
   }
 
@@ -199,22 +210,26 @@ export class DefectService {
 
   async comment(ctx: OrgContext, defectId: string, body: string): Promise<void> {
     requireScope(ctx, "write");
-    await this.db.query("INSERT INTO defect_comments (id, org_id, defect_id, author, body) VALUES ($1,$2,$3,$4,$5)", [
-      newId("cmt"),
-      ctx.orgId,
-      defectId,
-      ctx.actor,
-      mask(body),
-    ]);
+    await this.db.query(
+      "INSERT INTO defect_comments (id, org_id, defect_id, author, body) VALUES ($1,$2,$3,$4,$5)",
+      [newId("cmt"), ctx.orgId, defectId, ctx.actor, mask(body)],
+    );
   }
 
-  async comments(ctx: OrgContext, defectId: string): Promise<{ author: string; body: string; createdAt: string }[]> {
+  async comments(
+    ctx: OrgContext,
+    defectId: string,
+  ): Promise<{ author: string; body: string; createdAt: string }[]> {
     requireScope(ctx, "read");
     const rows = await this.db.query<{ author: string; body: string; created_at: string | Date }>(
       "SELECT author, body, created_at FROM defect_comments WHERE defect_id=$1 AND org_id=$2 ORDER BY created_at",
       [defectId, ctx.orgId],
     );
-    return rows.map((r) => ({ author: r.author, body: r.body, createdAt: new Date(r.created_at).toISOString() }));
+    return rows.map((r) => ({
+      author: r.author,
+      body: r.body,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
   }
 
   async addExternalLink(
@@ -224,7 +239,10 @@ export class DefectService {
   ): Promise<Defect> {
     requireScope(ctx, "write");
     const cur = await this.get(ctx, idOrKey);
-    const links = [...cur.externalLinks.filter((l) => !(l.system === link.system && l.key === link.key)), link];
+    const links = [
+      ...cur.externalLinks.filter((l) => !(l.system === link.system && l.key === link.key)),
+      link,
+    ];
     const rows = await this.db.query<Row>(
       "UPDATE defects SET external_links=$1, updated_at=now() WHERE id=$2 AND org_id=$3 RETURNING *",
       [JSON.stringify(links), cur.id, ctx.orgId],

@@ -93,7 +93,10 @@ export class TestCaseService {
 
   async get(ctx: OrgContext, id: string): Promise<TestCase> {
     requireScope(ctx, "read");
-    const rows = await this.db.query<Row>("SELECT * FROM test_cases WHERE id=$1 AND org_id=$2", [id, ctx.orgId]);
+    const rows = await this.db.query<Row>("SELECT * FROM test_cases WHERE id=$1 AND org_id=$2", [
+      id,
+      ctx.orgId,
+    ]);
     if (!rows[0]) throw new NotFoundError("test case", id);
     return toCase(rows[0]);
   }
@@ -145,11 +148,20 @@ export class TestCaseService {
       ],
     );
     const updated = toCase(rows[0]!);
-    if (patch.status && patch.status !== cur.status && (patch.status === "approved" || patch.status === "rejected")) {
-      await this.evidence.append(ctx, patch.status === "approved" ? "testcase.approved" : "testcase.rejected", id, {
-        title: updated.title,
-        definition: updated.definition,
-      });
+    if (
+      patch.status &&
+      patch.status !== cur.status &&
+      (patch.status === "approved" || patch.status === "rejected")
+    ) {
+      await this.evidence.append(
+        ctx,
+        patch.status === "approved" ? "testcase.approved" : "testcase.rejected",
+        id,
+        {
+          title: updated.title,
+          definition: updated.definition,
+        },
+      );
     }
     return updated;
   }

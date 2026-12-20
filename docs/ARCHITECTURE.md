@@ -49,19 +49,19 @@ docs/
 
 ## Key decisions
 
-| Decision | Choice | Why |
-|---|---|---|
-| Language | TypeScript (Node 22, ESM) everywhere in MVP | One toolchain for API, MCP, CLI, runner and Playwright output; easy for coding agents |
-| Package manager | pnpm workspaces | Fast, strict |
-| HTTP | Hono + @hono/node-server | Small, typed, runs anywhere (Node, Vercel, containers) |
-| Validation | zod schemas in `packages/core/src/domain` are the single source of truth for API, MCP tool inputs and LLM structured outputs |
-| DB | Postgres via Drizzle ORM; PGlite (in-process Postgres) for local dev and tests | Real SQL semantics with zero setup; same migrations in prod |
-| Jobs | Postgres-backed queue (`jobs` table, `FOR UPDATE SKIP LOCKED`) | No extra infra in MVP. Move to Temporal when runs need durable multi-step orchestration (phase 2) |
-| LLM | Anthropic SDK behind `ModelGateway` interface; default model `claude-opus-5-5`; structured outputs with zod | One place to swap providers (Bedrock, Azure, customer-hosted) and to log cost. `FakeLLM` for tests |
-| Generated tests | Plain TypeScript using Node's built-in test runner + fetch for API tests; Playwright for UI | Customer can run them without us |
-| Evidence | Append-only `evidence_records` table, each record holds SHA-256 of its content and the previous record's hash (hash chain per org), plus HMAC signature with a server key | Tamper-evident; auditors can re-verify. KMS-backed signing later |
-| Testing | Vitest; every package has unit tests; `examples/demo-bank` drives integration tests | |
-| Lint/format | Biome | One fast tool |
+| Decision        | Choice                                                                                                                                                                    | Why                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Language        | TypeScript (Node 22, ESM) everywhere in MVP                                                                                                                               | One toolchain for API, MCP, CLI, runner and Playwright output; easy for coding agents              |
+| Package manager | pnpm workspaces                                                                                                                                                           | Fast, strict                                                                                       |
+| HTTP            | Hono + @hono/node-server                                                                                                                                                  | Small, typed, runs anywhere (Node, Vercel, containers)                                             |
+| Validation      | zod schemas in `packages/core/src/domain` are the single source of truth for API, MCP tool inputs and LLM structured outputs                                              |
+| DB              | Postgres via Drizzle ORM; PGlite (in-process Postgres) for local dev and tests                                                                                            | Real SQL semantics with zero setup; same migrations in prod                                        |
+| Jobs            | Postgres-backed queue (`jobs` table, `FOR UPDATE SKIP LOCKED`)                                                                                                            | No extra infra in MVP. Move to Temporal when runs need durable multi-step orchestration (phase 2)  |
+| LLM             | Anthropic SDK behind `ModelGateway` interface; default model `claude-opus-5-5`; structured outputs with zod                                                               | One place to swap providers (Bedrock, Azure, customer-hosted) and to log cost. `FakeLLM` for tests |
+| Generated tests | Plain TypeScript using Node's built-in test runner + fetch for API tests; Playwright for UI                                                                               | Customer can run them without us                                                                   |
+| Evidence        | Append-only `evidence_records` table, each record holds SHA-256 of its content and the previous record's hash (hash chain per org), plus HMAC signature with a server key | Tamper-evident; auditors can re-verify. KMS-backed signing later                                   |
+| Testing         | Vitest; every package has unit tests; `examples/demo-bank` drives integration tests                                                                                       |                                                                                                    |
+| Lint/format     | Biome                                                                                                                                                                     | One fast tool                                                                                      |
 
 ## Data flow: "verify a change" (target, phases 1–2)
 

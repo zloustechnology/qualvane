@@ -3,12 +3,8 @@
     "target": "ES2023",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": [
-      "ES2023"
-    ],
-    "types": [
-      "node"
-    ],
+    "lib": ["ES2023"],
+    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
@@ -19,11 +15,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": [
-    "apps/*/src",
-    "packages/*/src",
-    "examples/*/src",
-    "scripts",
-    "vitest.config.ts"
-  ]
+  "include": ["apps/*/src", "packages/*/src", "examples/*/src", "scripts", "vitest.config.ts"]
 }

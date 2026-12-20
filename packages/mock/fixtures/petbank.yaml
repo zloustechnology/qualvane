@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info: { title: Pet Bank, version: "1.0" }
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Account:
+      type: object
+      required: [id, iban, currency, balance]
+      properties:
+        id: { type: string, format: uuid }
+        iban: { type: string }
+        currency: { type: string, enum: [EUR, USD] }
+        balance: { type: number, minimum: 0 }
+    NewTransfer:
+      type: object
+      required: [fromAccountId, toAccountId, amount, currency]
+      properties:
+        fromAccountId: { type: string }
+        toAccountId: { type: string }
+        amount: { type: number, exclusiveMinimum: 0 }
+        currency: { type: string, enum: [EUR, USD] }
+paths:
+  /accounts:
+    get:
+      operationId: listAccounts
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Account" } }
+  /accounts/{id}:
+    get:
+      operationId: getAccount
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content: { application/json: { schema: { $ref: "#/components/schemas/Account" } } }
+        "404": { description: not found }
+  /transfers:
+    post:
+      operationId: createTransfer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NewTransfer" } } }
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/NewTransfer"
+                  - type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string, enum: [pending, booked] }
+        "400": { description: invalid }

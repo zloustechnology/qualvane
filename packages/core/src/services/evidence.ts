@@ -77,7 +77,12 @@ export class EvidenceService {
     );
   }
 
-  async append(ctx: OrgContext, kind: EvidenceKind, subjectId: string, payload: unknown): Promise<EvidenceRecord> {
+  async append(
+    ctx: OrgContext,
+    kind: EvidenceKind,
+    subjectId: string,
+    payload: unknown,
+  ): Promise<EvidenceRecord> {
     return this.db.tx(async (db) => {
       // Serialize appends per org. Advisory lock works in Postgres and PGlite.
       await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`evidence:${ctx.orgId}`]);

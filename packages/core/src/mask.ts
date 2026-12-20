@@ -35,7 +35,8 @@ const RULES: { name: string; re: RegExp; replace: (m: string) => string }[] = [
   { name: "phone", re: /\+\d{1,3}[\s-]?\(?\d{1,4}\)?(?:[\s-]?\d{2,4}){2,4}\b/g, replace: () => "[PHONE]" },
 ];
 
-const SENSITIVE_KEYS = /^(password|passwd|secret|token|access_token|refresh_token|api[_-]?key|authorization|cookie|set-cookie|ssn|cvv|cvc|pin)$/i;
+const SENSITIVE_KEYS =
+  /^(password|passwd|secret|token|access_token|refresh_token|api[_-]?key|authorization|cookie|set-cookie|ssn|cvv|cvc|pin)$/i;
 
 export function luhn(digits: string): boolean {
   if (digits.length < 13 || digits.length > 19) return false;

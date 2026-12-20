@@ -7,11 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": [
-      "**",
-      "!**/out",
-      "!**/.data"
-    ]
+    "includes": ["**", "!**/out", "!**/.data"]
   },
   "formatter": {
     "enabled": true,
@@ -24,6 +20,9 @@
       "preset": "recommended",
       "style": {
         "noNonNullAssertion": "off"
+      },
+      "suspicious": {
+        "noThenProperty": "off"
       }
     }
   },

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OrgContext } from "../context.js";
-import type { CoreServices } from "./index.js";
 import { createTestEnv } from "../testing.js";
+import type { CoreServices } from "./index.js";
 
 let core: CoreServices;
 let ctx: OrgContext;

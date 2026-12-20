@@ -46,19 +46,19 @@ Product implications for the MVP:
 
 ## 5. Core objects
 
-| Object | Meaning |
-|---|---|
-| Organization, Project | Tenant and an application under test (repo, base URL, OpenAPI spec, tracker link) |
-| Requirement | A story or business case, with source (manual, Jira, Linear, GitHub issue) |
-| RequirementReview | Score 0–100, findings by check, proposed rewrite, suggested Given/When/Then |
-| TestCase | Readable intent, steps, expected results, data needs, type (functional, api, perf, security, a11y, uat), status (draft, approved, retired), links to requirements |
-| AutomatedTest | Code generated from a case, path in repo, framework, last healed |
-| Run | One execution: trigger (PR, manual, schedule, agent), scope, environment, status, verdict |
-| RunResult | Per-test outcome with artifacts (logs, trace, screenshots) |
-| Finding | Scanner or review output (SARIF-shaped), severity, triage state |
-| Defect | Built-in tracker record, lifecycle New → Triaged → In progress → Fixed → Verified → Closed (or Reopened), external links (Jira, GitHub Issues, …) |
-| DataSet / MockService | Synthetic data generated on request; a mock served from an OpenAPI spec |
-| EvidenceRecord | Hash-chained, signed record of a run or decision, incl. AI steps (model, version, input hash, verdict) and human approvals |
+| Object                | Meaning                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization, Project | Tenant and an application under test (repo, base URL, OpenAPI spec, tracker link)                                                                                 |
+| Requirement           | A story or business case, with source (manual, Jira, Linear, GitHub issue)                                                                                        |
+| RequirementReview     | Score 0–100, findings by check, proposed rewrite, suggested Given/When/Then                                                                                       |
+| TestCase              | Readable intent, steps, expected results, data needs, type (functional, api, perf, security, a11y, uat), status (draft, approved, retired), links to requirements |
+| AutomatedTest         | Code generated from a case, path in repo, framework, last healed                                                                                                  |
+| Run                   | One execution: trigger (PR, manual, schedule, agent), scope, environment, status, verdict                                                                         |
+| RunResult             | Per-test outcome with artifacts (logs, trace, screenshots)                                                                                                        |
+| Finding               | Scanner or review output (SARIF-shaped), severity, triage state                                                                                                   |
+| Defect                | Built-in tracker record, lifecycle New → Triaged → In progress → Fixed → Verified → Closed (or Reopened), external links (Jira, GitHub Issues, …)                 |
+| DataSet / MockService | Synthetic data generated on request; a mock served from an OpenAPI spec                                                                                           |
+| EvidenceRecord        | Hash-chained, signed record of a run or decision, incl. AI steps (model, version, input hash, verdict) and human approvals                                        |
 
 ## 6. Defects (answers "what if the customer has no Jira?")
 

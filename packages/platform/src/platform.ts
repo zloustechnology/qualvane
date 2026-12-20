@@ -1,0 +1,394 @@
+import {
+  designCasesFromOpenApi,
+  designCasesWithLlm,
+  reviewRequirement,
+  scenariosToCases,
+  suggestSeverity,
+  triageFailure,
+  writeDefectReport,
+} from "@vlayer/agents";
+import {
+  type CoreServices,
+  createCoreServices,
+  type Defect,
+  type LLM,
+  ModelGateway,
+  NotFoundError,
+  type OrgContext,
+  openDb,
+  type Project,
+  type Requirement,
+  type RequirementReview,
+  type Run,
+  type RunResult,
+  requireScope,
+  type TestCase,
+  ValidationError,
+} from "@vlayer/core";
+import {
+  generateTestData,
+  listOperations,
+  type MockServer,
+  type OpenApiDoc,
+  parseOpenApi,
+  startMockServer,
+  type TestDataRequest,
+} from "@vlayer/mock";
+import { executeApiTest, exportTests } from "@vlayer/runner";
+
+export interface PlatformConfig {
+  databaseUrl?: string | undefined;
+  dataDir?: string | undefined;
+  evidenceSigningKey: string;
+  llm: LLM;
+}
+
+export interface RunTestsInput {
+  projectId: string;
+  /** Defaults to the project's baseUrl. */
+  targetUrl?: string | undefined;
+  /** Sent as Authorization on every request; never stored unmasked. */
+  authHeader?: string | undefined;
+  /** Specific cases; default = all approved API cases of the project. */
+  testCaseIds?: string[] | undefined;
+  tag?: string | undefined;
+  trigger?: Run["trigger"];
+  /** Retry failed cases once to detect flakiness (default true). */
+  retryFailures?: boolean;
+}
+
+export interface RunReport {
+  run: Run;
+  results: RunResult[];
+  defects: { defect: Defect; created: boolean }[];
+}
+
+/**
+ * The application layer. API, MCP server, CLI and demo all call these methods, so behaviour
+ * is identical whichever way a person or agent comes in.
+ */
+export class Platform {
+  readonly mocks = new Map<string, MockServer>();
+
+  private constructor(
+    readonly core: CoreServices,
+    readonly llm: ModelGateway,
+  ) {}
+
+  static async create(cfg: PlatformConfig): Promise<Platform> {
+    const db = await openDb({ url: cfg.databaseUrl, dataDir: cfg.dataDir });
+    const core = createCoreServices(db, { evidenceSigningKey: cfg.evidenceSigningKey });
+    return new Platform(core, new ModelGateway(cfg.llm, db));
+  }
+
+  async close(): Promise<void> {
+    for (const m of this.mocks.values()) await m.close();
+    this.mocks.clear();
+    await this.core.db.close();
+  }
+
+  // ---------------- projects ----------------
+
+  async createProject(
+    ctx: OrgContext,
+    input: { name: string; baseUrl?: string; openapi?: unknown },
+  ): Promise<Project> {
+    const p = await this.core.projects.create(ctx, { name: input.name, baseUrl: input.baseUrl });
+    if (input.openapi) return this.importOpenApi(ctx, p.id, input.openapi);
+    return p;
+  }
+
+  async importOpenApi(ctx: OrgContext, projectId: string, spec: unknown): Promise<Project> {
+    const doc = parseOpenApi(spec as string | object);
+    const ops = listOperations(doc);
+    if (ops.length === 0) throw new ValidationError("OpenAPI document has no operations");
+    return this.core.projects.setOpenApi(ctx, projectId, doc);
+  }
+
+  private async openapiOf(ctx: OrgContext, projectId: string): Promise<OpenApiDoc> {
+    const p = await this.core.projects.get(ctx, projectId);
+    if (!p.openapi) throw new ValidationError(`project ${projectId} has no OpenAPI spec; import one first`);
+    return p.openapi as OpenApiDoc;
+  }
+
+  // ---------------- requirements ----------------
+
+  addRequirement(ctx: OrgContext, input: unknown): Promise<Requirement> {
+    return this.core.requirements.create(ctx, input);
+  }
+
+  async reviewRequirement(ctx: OrgContext, requirementId: string): Promise<RequirementReview> {
+    requireScope(ctx, "write");
+    const req = await this.core.requirements.get(ctx, requirementId);
+    const project = await this.core.projects.get(ctx, req.projectId);
+    const related = (await this.core.requirements.list(ctx, req.projectId))
+      .filter((r) => r.id !== req.id)
+      .map((r) => r.title)
+      .slice(0, 30);
+    const { output, model } = await reviewRequirement(this.llm, req, {
+      projectName: project.name,
+      relatedTitles: related,
+      orgId: ctx.orgId,
+    });
+    const review = await this.core.requirements.saveReview(ctx, requirementId, output, model);
+    await this.core.evidence.append(ctx, "requirement.reviewed", requirementId, {
+      reviewId: review.id,
+      score: output.score,
+      findings: output.findings.length,
+      model,
+      ai: true,
+    });
+    return review;
+  }
+
+  /** Accepts the review's Given/When/Then criteria as draft test cases linked to the requirement. */
+  async acceptCriteria(ctx: OrgContext, reviewId: string, titles?: string[]): Promise<TestCase[]> {
+    const review = await this.core.requirements.getReview(ctx, reviewId);
+    const req = await this.core.requirements.get(ctx, review.requirementId);
+    const chosen = titles
+      ? review.acceptanceCriteria.filter((s) => titles.includes(s.title))
+      : review.acceptanceCriteria;
+    return this.core.testCases.createMany(ctx, scenariosToCases(req.projectId, req.id, chosen));
+  }
+
+  // ---------------- test cases ----------------
+
+  async generateTestCases(
+    ctx: OrgContext,
+    projectId: string,
+    opts: { fromRequirementId?: string; useLlm?: boolean; operationIds?: string[]; tags?: string[] } = {},
+  ): Promise<TestCase[]> {
+    const doc = await this.openapiOf(ctx, projectId);
+    const include =
+      opts.operationIds || opts.tags
+        ? {
+            ...(opts.operationIds ? { operationIds: opts.operationIds } : {}),
+            ...(opts.tags ? { tags: opts.tags } : {}),
+          }
+        : undefined;
+    const created = await this.core.testCases.createMany(
+      ctx,
+      designCasesFromOpenApi(doc, projectId, include ? { include } : {}),
+    );
+    if (opts.useLlm && !this.llm.isFake && opts.fromRequirementId) {
+      const review = await this.core.requirements.latestReview(ctx, opts.fromRequirementId);
+      if (review) {
+        const llmCases = await designCasesWithLlm(this.llm, {
+          projectId,
+          requirementId: opts.fromRequirementId,
+          criteria: review.acceptanceCriteria,
+          operations: listOperations(doc),
+          orgId: ctx.orgId,
+        });
+        created.push(...(await this.core.testCases.createMany(ctx, llmCases)));
+      }
+    }
+    return created;
+  }
+
+  // ---------------- runs ----------------
+
+  async runTests(ctx: OrgContext, input: RunTestsInput): Promise<RunReport> {
+    requireScope(ctx, "run");
+    const project = await this.core.projects.get(ctx, input.projectId);
+    const targetUrl = input.targetUrl ?? project.baseUrl;
+    if (!targetUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
+
+    let cases: TestCase[];
+    if (input.testCaseIds?.length) {
+      cases = await Promise.all(input.testCaseIds.map((id) => this.core.testCases.get(ctx, id)));
+    } else {
+      cases = await this.core.testCases.list(ctx, {
+        projectId: project.id,
+        status: "approved",
+        tag: input.tag,
+      });
+    }
+    cases = cases.filter((c) => c.definition.kind === "api");
+
+    const previous = (await this.core.runs.list(ctx, project.id, 1))[0];
+    const prevResults = previous ? await this.core.runs.results(ctx, previous.id) : [];
+    const prevPassed = new Set(prevResults.filter((r) => r.status === "passed").map((r) => r.testCaseId));
+
+    const run = await this.core.runs.create(ctx, project.id, input.trigger ?? "manual", targetUrl);
+    const headers: Record<string, string> = input.authHeader ? { authorization: input.authHeader } : {};
+    const results: RunResult[] = [];
+    const defects: RunReport["defects"] = [];
+
+    for (const tc of cases) {
+      if (tc.definition.kind !== "api") continue;
+      const exec = () =>
+        executeApiTest(tc.definition as Extract<TestCase["definition"], { kind: "api" }>, {
+          baseUrl: targetUrl,
+          headers,
+        });
+      let r = await exec();
+      let attempts = 1;
+      let retryStatus: "passed" | "failed" | "error" | null = null;
+      if (r.status !== "passed" && input.retryFailures !== false) {
+        const again = await exec();
+        attempts = 2;
+        retryStatus = again.status === "skipped" ? null : again.status;
+        if (again.status === "passed") r = { ...r }; // keep first failure logs as evidence of flakiness
+      }
+      let triage: RunResult["triage"] = null;
+      if (r.status === "failed" || r.status === "error") {
+        triage = await triageFailure(
+          this.llm,
+          {
+            testCase: tc,
+            status: r.status,
+            logs: r.logs,
+            retryStatus,
+            passedPreviously: prevPassed.has(tc.id),
+          },
+          ctx.orgId,
+        );
+      }
+      const finalStatus = retryStatus === "passed" ? "passed" : r.status;
+      let result = await this.core.runs.addResult(ctx, {
+        runId: run.id,
+        testCaseId: tc.id,
+        status: finalStatus,
+        attempts,
+        durationMs: r.durationMs,
+        logs: r.logs,
+        failureSignature: r.failureSignature,
+        triage,
+        defectId: null,
+      });
+      if (triage?.category === "product_defect" && r.failureSignature) {
+        const report = writeDefectReport(tc, r.logs, triage);
+        const d = await this.core.defects.report(ctx, {
+          projectId: project.id,
+          ...report,
+          severity: suggestSeverity(tc, triage),
+          signature: r.failureSignature,
+          testCaseId: tc.id,
+        });
+        defects.push(d);
+        await this.core.runs.setResultDefect(ctx, result.id, d.defect.id);
+        result = { ...result, defectId: d.defect.id };
+      }
+      results.push(result);
+    }
+
+    const finished = await this.core.runs.finish(ctx, run.id);
+    await this.core.evidence.append(ctx, "run.completed", run.id, {
+      projectId: project.id,
+      trigger: finished.trigger,
+      targetUrl,
+      status: finished.status,
+      summary: finished.summary,
+      cases: results.map((r) => ({
+        testCaseId: r.testCaseId,
+        status: r.status,
+        triage: r.triage?.category ?? null,
+      })),
+      defects: defects.map((d) => d.defect.key),
+    });
+    return { run: finished, results, defects };
+  }
+
+  /** Phase-1 "verify a change": run the project's approved cases and return one verdict. */
+  async verifyChange(
+    ctx: OrgContext,
+    input: Omit<RunTestsInput, "trigger"> & { description?: string },
+  ): Promise<{ verdict: "pass" | "fail" | "blocked"; report: RunReport; summary: string }> {
+    const report = await this.runTests(ctx, { ...input, trigger: "agent" });
+    const realDefects = report.results.filter((r) => r.triage?.category === "product_defect").length;
+    const envProblems = report.results.filter((r) => r.triage?.category === "environment").length;
+    const verdict =
+      realDefects > 0
+        ? "fail"
+        : envProblems > 0
+          ? "blocked"
+          : report.run.status === "passed"
+            ? "pass"
+            : "fail";
+    const s = report.run.summary;
+    const summary =
+      `${s.passed}/${s.total} passed. ` +
+      (realDefects
+        ? `${realDefects} product defect(s): ${report.defects.map((d) => `${d.defect.key} ${d.defect.title}`).join("; ")}. `
+        : "") +
+      (envProblems ? `${envProblems} environment problem(s); fix the environment and re-run. ` : "");
+    return { verdict, report, summary: summary.trim() };
+  }
+
+  /**
+   * Re-runs the cases linked to a defect. All pass: the defect moves to verified, then closed, with evidence.
+   * Any fail: it is reopened (or stays open) with the new evidence.
+   */
+  async verifyDefect(
+    ctx: OrgContext,
+    idOrKey: string,
+    input: { targetUrl?: string; authHeader?: string } = {},
+  ): Promise<{ defect: Defect; passed: boolean; report: RunReport }> {
+    const d = await this.core.defects.get(ctx, idOrKey);
+    const report = await this.runTests(ctx, {
+      projectId: d.projectId,
+      targetUrl: input.targetUrl,
+      authHeader: input.authHeader,
+      testCaseIds: d.testCaseIds,
+      trigger: "defect_verification",
+    });
+    const passed = report.results.length > 0 && report.results.every((r) => r.status === "passed");
+    let cur = d;
+    const note = `Verification run ${report.run.id}: ${report.run.summary.passed}/${report.run.summary.total} passed.`;
+    if (passed) {
+      if (["new", "triaged", "in_progress", "reopened"].includes(cur.status)) {
+        cur = await this.core.defects.transition(ctx, cur.id, "fixed", "Marked fixed: linked tests pass.");
+      }
+      if (cur.status === "fixed") cur = await this.core.defects.transition(ctx, cur.id, "verified", note);
+      if (cur.status === "verified") cur = await this.core.defects.transition(ctx, cur.id, "closed");
+    } else if (cur.status === "fixed" || cur.status === "verified" || cur.status === "closed") {
+      cur = await this.core.defects.transition(ctx, cur.id, "reopened", note);
+    } else {
+      await this.core.defects.comment(ctx, cur.id, `${note} Still failing.`);
+    }
+    return { defect: cur, passed, report };
+  }
+
+  // ---------------- export, data, mocks ----------------
+
+  async exportTests(ctx: OrgContext, projectId: string, outDir: string): Promise<string[]> {
+    const cases = await this.core.testCases.list(ctx, { projectId, status: "approved", type: "api" });
+    if (cases.length === 0) throw new ValidationError("no approved API test cases to export");
+    return exportTests(cases, outDir);
+  }
+
+  generateTestData(req: TestDataRequest): unknown[] {
+    return generateTestData(req);
+  }
+
+  async startMock(
+    ctx: OrgContext,
+    projectId: string,
+    opts: { port?: number; seed?: number } = {},
+  ): Promise<{ url: string; operations: number }> {
+    requireScope(ctx, "run");
+    const doc = await this.openapiOf(ctx, projectId);
+    const key = `${ctx.orgId}:${projectId}`;
+    const existing = this.mocks.get(key);
+    if (existing) return { url: existing.url, operations: existing.operations.length };
+    const mock = await startMockServer(doc, opts);
+    this.mocks.set(key, mock);
+    return { url: mock.url, operations: mock.operations.length };
+  }
+
+  async stopMock(ctx: OrgContext, projectId: string): Promise<boolean> {
+    const key = `${ctx.orgId}:${projectId}`;
+    const m = this.mocks.get(key);
+    if (!m) return false;
+    await m.close();
+    this.mocks.delete(key);
+    return true;
+  }
+
+  async getRun(ctx: OrgContext, runId: string): Promise<{ run: Run; results: RunResult[] }> {
+    const run = await this.core.runs.get(ctx, runId);
+    if (!run) throw new NotFoundError("run", runId);
+    return { run, results: await this.core.runs.results(ctx, runId) };
+  }
+}

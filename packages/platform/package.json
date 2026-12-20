@@ -1,0 +1,19 @@
+{
+  "name": "@vlayer/platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@vlayer/core": "workspace:*",
+    "@vlayer/agents": "workspace:*",
+    "@vlayer/mock": "workspace:*",
+    "@vlayer/runner": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vlayer/demo-bank": "workspace:*"
+  }
+}

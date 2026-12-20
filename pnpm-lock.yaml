@@ -23,6 +23,9 @@ importers:
       '@vlayer/mock':
         specifier: workspace:*
         version: link:packages/mock
+      '@vlayer/platform':
+        specifier: workspace:*
+        version: link:packages/platform
       '@vlayer/runner':
         specifier: workspace:*
         version: link:packages/runner
@@ -60,6 +63,9 @@ importers:
       '@vlayer/mock':
         specifier: workspace:*
         version: link:../../packages/mock
+      '@vlayer/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@vlayer/runner':
         specifier: workspace:*
         version: link:../../packages/runner
@@ -90,6 +96,9 @@ importers:
       '@vlayer/mock':
         specifier: workspace:*
         version: link:../../packages/mock
+      '@vlayer/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@vlayer/runner':
         specifier: workspace:*
         version: link:../../packages/runner
@@ -97,20 +106,16 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  examples/demo-bank:
-    dependencies:
-      '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.3)
-      hono:
-        specifier: ^5.0.3
-        version: 5.0.3
+  examples/demo-bank: {}
 
   packages/agents:
     dependencies:
       '@vlayer/core':
         specifier: workspace:*
         version: link:../core
+      '@vlayer/mock':
+        specifier: workspace:*
+        version: link:../mock
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -141,6 +146,28 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/platform:
+    dependencies:
+      '@vlayer/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@vlayer/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vlayer/mock':
+        specifier: workspace:*
+        version: link:../mock
+      '@vlayer/runner':
+        specifier: workspace:*
+        version: link:../runner
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@vlayer/demo-bank':
+        specifier: workspace:*
+        version: link:../../examples/demo-bank
 
   packages/runner:
     dependencies:

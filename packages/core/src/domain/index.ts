@@ -66,7 +66,9 @@ export type Severity = z.infer<typeof Severity>;
 export const ReviewFinding = z.object({
   check: RequirementCheck,
   severity: Severity,
-  quote: z.string().describe("Exact text from the requirement this finding refers to, or empty if about something missing"),
+  quote: z
+    .string()
+    .describe("Exact text from the requirement this finding refers to, or empty if about something missing"),
   problem: z.string(),
   suggestion: z.string(),
 });
@@ -109,7 +111,9 @@ export const HttpMethod = z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD
 export const ApiStep = z.object({
   name: z.string(),
   method: HttpMethod,
-  path: z.string().describe("Path with params filled in or as {{var}} placeholders, e.g. /accounts/{{accountId}}"),
+  path: z
+    .string()
+    .describe("Path with params filled in or as {{var}} placeholders, e.g. /accounts/{{accountId}}"),
   headers: z.record(z.string(), z.string()).default({}),
   query: z.record(z.string(), z.string()).default({}),
   body: z.unknown().optional(),
@@ -189,16 +193,34 @@ export type ResultStatus = z.infer<typeof ResultStatus>;
 
 export const StepLog = z.object({
   step: z.string(),
-  request: z.object({ method: z.string(), url: z.string(), headers: z.record(z.string(), z.string()), body: z.unknown().optional() }),
+  request: z.object({
+    method: z.string(),
+    url: z.string(),
+    headers: z.record(z.string(), z.string()),
+    body: z.unknown().optional(),
+  }),
   response: z
-    .object({ status: z.number(), headers: z.record(z.string(), z.string()), body: z.unknown().optional(), durationMs: z.number() })
+    .object({
+      status: z.number(),
+      headers: z.record(z.string(), z.string()),
+      body: z.unknown().optional(),
+      durationMs: z.number(),
+    })
     .nullable(),
-  assertions: z.array(z.object({ name: z.string(), ok: z.boolean(), expected: z.unknown(), actual: z.unknown() })),
+  assertions: z.array(
+    z.object({ name: z.string(), ok: z.boolean(), expected: z.unknown(), actual: z.unknown() }),
+  ),
   error: z.string().nullable(),
 });
 export type StepLog = z.infer<typeof StepLog>;
 
-export const TriageCategory = z.enum(["product_defect", "flaky", "environment", "test_needs_update", "unknown"]);
+export const TriageCategory = z.enum([
+  "product_defect",
+  "flaky",
+  "environment",
+  "test_needs_update",
+  "unknown",
+]);
 export type TriageCategory = z.infer<typeof TriageCategory>;
 
 export const RunResult = z.object({
@@ -217,7 +239,15 @@ export type RunResult = z.infer<typeof RunResult>;
 
 // ---------- Defects ----------
 
-export const DefectStatus = z.enum(["new", "triaged", "in_progress", "fixed", "verified", "closed", "reopened"]);
+export const DefectStatus = z.enum([
+  "new",
+  "triaged",
+  "in_progress",
+  "fixed",
+  "verified",
+  "closed",
+  "reopened",
+]);
 export type DefectStatus = z.infer<typeof DefectStatus>;
 
 export const Defect = z.object({

@@ -4,6 +4,7 @@ export * from "./context.js";
 export * from "./db/index.js";
 export * from "./domain/index.js";
 export * from "./ids.js";
+export * from "./jsonschema.js";
 export * from "./llm/index.js";
 export * from "./mask.js";
 export * from "./services/index.js";

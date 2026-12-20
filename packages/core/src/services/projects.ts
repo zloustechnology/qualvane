@@ -37,7 +37,10 @@ export class ProjectService {
 
   async get(ctx: OrgContext, id: string): Promise<Project> {
     requireScope(ctx, "read");
-    const rows = await this.db.query<Row>("SELECT * FROM projects WHERE id=$1 AND org_id=$2", [id, ctx.orgId]);
+    const rows = await this.db.query<Row>("SELECT * FROM projects WHERE id=$1 AND org_id=$2", [
+      id,
+      ctx.orgId,
+    ]);
     if (!rows[0]) throw new NotFoundError("project", id);
     return toProject(rows[0]);
   }
@@ -50,7 +53,11 @@ export class ProjectService {
     return rows.map(toProject);
   }
 
-  async update(ctx: OrgContext, id: string, patch: { baseUrl?: string | null; name?: string }): Promise<Project> {
+  async update(
+    ctx: OrgContext,
+    id: string,
+    patch: { baseUrl?: string | null; name?: string },
+  ): Promise<Project> {
     requireScope(ctx, "write");
     const p = await this.get(ctx, id);
     const rows = await this.db.query<Row>(
@@ -63,11 +70,10 @@ export class ProjectService {
   async setOpenApi(ctx: OrgContext, id: string, spec: unknown): Promise<Project> {
     requireScope(ctx, "write");
     await this.get(ctx, id);
-    const rows = await this.db.query<Row>("UPDATE projects SET openapi=$1 WHERE id=$2 AND org_id=$3 RETURNING *", [
-      JSON.stringify(spec),
-      id,
-      ctx.orgId,
-    ]);
+    const rows = await this.db.query<Row>(
+      "UPDATE projects SET openapi=$1 WHERE id=$2 AND org_id=$3 RETURNING *",
+      [JSON.stringify(spec), id, ctx.orgId],
+    );
     return toProject(rows[0]!);
   }
 }
