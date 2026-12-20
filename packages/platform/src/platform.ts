@@ -10,6 +10,7 @@ import {
   writeDefectReport,
 } from "@qualvane/agents";
 import {
+  A11yTestDefinition,
   type CoreServices,
   createCoreServices,
   type Defect,
@@ -26,6 +27,7 @@ import {
   requireScope,
   SecretBox,
   type TestCase,
+  type UiStep,
   ValidationError,
 } from "@qualvane/core";
 import type { Fetch } from "@qualvane/integrations";
@@ -40,6 +42,9 @@ import {
 } from "@qualvane/mock";
 import type { Browser } from "@qualvane/runner";
 import {
+  type A11yViolation,
+  type ExecuteResult,
+  executeA11yTest,
   executeApiTest,
   executeUiTest,
   exportTests,
@@ -253,7 +258,7 @@ export class Platform {
         tag: input.tag,
       });
     }
-    cases = cases.filter((c) => c.definition.kind === "api" || c.definition.kind === "ui");
+    cases = cases.filter((c) => c.definition.kind !== "manual");
 
     const previous = (await this.core.runs.list(ctx, project.id, 1))[0];
     const prevResults = previous ? await this.core.runs.results(ctx, previous.id) : [];
@@ -269,11 +274,21 @@ export class Platform {
       for (const tc of cases) {
         const def = tc.definition;
         if (def.kind === "manual") continue;
-        if (def.kind === "ui" && !browser) browser = await launchBrowser();
-        const exec = () =>
-          def.kind === "ui"
-            ? executeUiTest(def, { baseUrl: targetUrl, browser: browser!, screenshotOnFailure: false })
-            : executeApiTest(def, { baseUrl: targetUrl, headers });
+        if ((def.kind === "ui" || def.kind === "a11y") && !browser) browser = await launchBrowser();
+        const exec = (): Promise<ExecuteResult> => {
+          switch (def.kind) {
+            case "ui":
+              return executeUiTest(def, {
+                baseUrl: targetUrl,
+                browser: browser!,
+                screenshotOnFailure: false,
+              });
+            case "a11y":
+              return executeA11yTest(def, { baseUrl: targetUrl, browser: browser! });
+            default:
+              return executeApiTest(def, { baseUrl: targetUrl, headers });
+          }
+        };
         let r = await exec();
         let attempts = 1;
         let retryStatus: "passed" | "failed" | "error" | null = null;
@@ -418,11 +433,69 @@ export class Platform {
   async exportTests(ctx: OrgContext, projectId: string, outDir: string): Promise<string[]> {
     const approved = await this.core.testCases.list(ctx, { projectId, status: "approved" });
     const api = approved.filter((c) => c.definition.kind === "api");
-    const ui = approved.filter((c) => c.definition.kind === "ui");
-    if (api.length + ui.length === 0) throw new ValidationError("no approved API or UI test cases to export");
+    const ui = approved.filter((c) => c.definition.kind === "ui" || c.definition.kind === "a11y");
+    if (api.length + ui.length === 0) throw new ValidationError("no approved automated test cases to export");
     const files = api.length ? await exportTests(api, outDir) : [];
     if (ui.length) files.push(...(await exportUiTests(ui, `${outDir}/ui`)));
     return files;
+  }
+
+  /**
+   * Accessibility check (axe-core, WCAG 2.2 AA by default) of the given pages, after optional setup steps
+   * such as signing in. Returns the violations now and saves a draft a11y test case for regression runs.
+   */
+  async checkAccessibility(
+    ctx: OrgContext,
+    projectId: string,
+    input: {
+      pages: string[];
+      setup?: UiStep[] | undefined;
+      targetUrl?: string | undefined;
+      standard?: "wcag21aa" | "wcag22aa" | undefined;
+      failOn?: "minor" | "moderate" | "serious" | "critical" | undefined;
+    },
+  ): Promise<{ status: string; violations: A11yViolation[]; testCase: TestCase | null }> {
+    requireScope(ctx, "run");
+    const project = await this.core.projects.get(ctx, projectId);
+    const baseUrl = input.targetUrl ?? project.baseUrl;
+    if (!baseUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
+    if (!input.pages.length) throw new ValidationError("pages is required");
+    const def = A11yTestDefinition.parse({
+      kind: "a11y",
+      setup: input.setup ?? [],
+      pages: input.pages,
+      ...(input.standard ? { standard: input.standard } : {}),
+      ...(input.failOn ? { failOn: input.failOn } : {}),
+    });
+    const r = await executeA11yTest(def, { baseUrl });
+    const [tc] = await this.core.testCases.createMany(ctx, [
+      {
+        projectId,
+        requirementId: null,
+        title: `Accessibility (${def.standard.toUpperCase()}): ${def.pages.join(", ")}`.slice(0, 200),
+        intent: `Pages meet ${def.standard.toUpperCase()} with no ${def.failOn}+ violations (European Accessibility Act / EN 301 549).`,
+        type: "accessibility",
+        priority: "p1",
+        tags: ["a11y", "wcag"],
+        definition: def,
+        origin: "manual",
+        dedupeKey: `a11y:${def.standard}:${def.pages.join(",")}`,
+      },
+    ]);
+    await this.core.evidence.append(ctx, "ai.decision", tc?.id ?? projectId, {
+      decision: "accessibility.checked",
+      projectId,
+      pages: def.pages,
+      standard: def.standard,
+      status: r.status,
+      violations: r.violations.map((v) => ({
+        page: v.page,
+        rule: v.rule,
+        impact: v.impact,
+        count: v.targets.length,
+      })),
+    });
+    return { status: r.status, violations: r.violations, testCase: tc ?? null };
   }
 
   /**

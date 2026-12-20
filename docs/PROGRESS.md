@@ -49,3 +49,11 @@ Known gaps / next:
 - `Platform.changes`: `review`, `reviewPullRequest` (GitHub connection; upserts one PR comment), `verify` (runs only the selected tests), stored in `change_reviews` with evidence.
 - Try it: `git diff origin/main... | qualvane review-diff <projectId> --markdown`, MCP `review_change` / `verify_change_review`, or paste a diff on the project page.
 - Gaps: no GitHub App webhook yet (call the API from CI); selection is keyword/resource based, not coverage based.
+
+## 2026-12-20: M8 accessibility checks
+
+- `packages/runner/src/a11y.ts`: injects axe-core into the page (Chrome via Playwright), WCAG 2.1/2.2 AA tags, violations with impact, WCAG criteria, element targets.
+- New test kind `a11y` (setup steps such as sign-in, pages, standard, fail threshold, ignored rules). Runs execute it; triage files a product defect listing the rules; export writes Playwright + `@axe-core/playwright` specs.
+- `Platform.checkAccessibility` (API `POST /v1/projects/:id/accessibility`, MCP `check_accessibility`, CLI `qualvane a11y`, console form) returns violations now and saves a draft regression test.
+- Demo bank: `bugs.a11yBarriers` puts an image without alt text, an unnamed button and low-contrast text on the accounts page.
+- Gaps: no keyboard-only/focus-order checks yet (axe covers static rules); screen reader testing stays manual.

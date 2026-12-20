@@ -74,8 +74,8 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M8 — Accessibility checks
 
-- [ ] axe-core WCAG 2.2 AA scan of pages in a real browser; findings with rule, impact, selector, help; EAA mapping
-- [ ] a11y test cases runnable in runs; export as Playwright + axe
+- [x] axe-core WCAG 2.2 AA scan of pages in a real browser; findings with rule, impact, selector, help; EAA mapping
+- [x] a11y test cases runnable in runs; export as Playwright + axe
 
 ### M9 — API performance checks
 

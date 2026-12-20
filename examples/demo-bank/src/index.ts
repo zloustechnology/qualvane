@@ -15,6 +15,8 @@ export const SEED_ACCOUNTS = [
 ];
 
 export interface DemoBankBugs {
+  /** The web app's accounts page has accessibility barriers (image without alt text, unnamed button, low contrast). */
+  a11yBarriers?: boolean;
   /** Transfers with amount <= 0 are accepted (and move money the wrong way). */
   negativeTransfer?: boolean;
   /** GET /accounts/{id} omits the currency field (contract break). */
@@ -282,11 +284,14 @@ async function webApp(
           `<tr><td>${escHtml(a.id)}</td><td>${escHtml(a.iban)}</td><td>${a.balance.toFixed(2)} ${escHtml(a.currency)}</td></tr>`,
       )
       .join("");
+    const barriers = bugs.a11yBarriers
+      ? `<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="40"><button type="button"><svg width="16" height="16" aria-hidden="true"></svg></button><p style="color:#c8c8c8;background:#fff">Rates may change without notice.</p>`
+      : "";
     return htmlRes(
       200,
       page(
         "Accounts",
-        `<h1>Your accounts</h1><table><thead><tr><th>Account</th><th>IBAN</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`,
+        `<h1>Your accounts</h1>${barriers}<table><thead><tr><th>Account</th><th>IBAN</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`,
       ),
     );
   }

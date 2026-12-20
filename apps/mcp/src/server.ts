@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { BRAND, DefectStatus, type OrgContext, Severity } from "@qualvane/core";
+import { BRAND, DefectStatus, type OrgContext, Severity, UiStep } from "@qualvane/core";
 import type { Platform, RunReport } from "@qualvane/platform";
 import { z } from "zod";
 
@@ -417,6 +417,22 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
         const r = await platform.changes.verify(ctx, a.reviewId, a);
         return { verdict: r.verdict, summary: r.summary, runId: r.report?.run.id ?? null };
       }),
+  );
+
+  server.registerTool(
+    "check_accessibility",
+    {
+      description:
+        "Check pages for accessibility barriers (axe-core, WCAG 2.2 AA; relevant to the European Accessibility Act) in a real browser. Optional setup steps sign in first. Saves a draft accessibility test for regression runs.",
+      inputSchema: {
+        projectId: z.string(),
+        pages: z.array(z.string()).describe("Paths, e.g. ['/app/accounts']"),
+        setup: z.array(UiStep).optional().describe("Browser steps to run first, e.g. sign in"),
+        targetUrl: z.string().optional(),
+        failOn: z.enum(["minor", "moderate", "serious", "critical"]).optional(),
+      },
+    },
+    (a) => safe(() => platform.checkAccessibility(ctx, a.projectId, a)),
   );
 
   server.registerTool(

@@ -177,6 +177,20 @@ export const UiTestDefinition = z.object({
 });
 export type UiTestDefinition = z.infer<typeof UiTestDefinition>;
 
+/** Accessibility check: optional setup steps (e.g. sign in), then an axe-core WCAG scan of each page. */
+export const A11yTestDefinition = z.object({
+  kind: z.literal("a11y"),
+  setup: z.array(UiStep).default([]),
+  pages: z.array(z.string()).min(1),
+  /** WCAG level to check. */
+  standard: z.enum(["wcag21aa", "wcag22aa"]).default("wcag22aa"),
+  /** Fail the test at or above this impact. */
+  failOn: z.enum(["minor", "moderate", "serious", "critical"]).default("serious"),
+  /** axe rule ids accepted as known issues (with a reason in the case intent). */
+  ignoreRules: z.array(z.string()).default([]),
+});
+export type A11yTestDefinition = z.infer<typeof A11yTestDefinition>;
+
 export const ManualTestDefinition = z.object({
   kind: z.literal("manual"),
   scenario: GherkinScenario,
@@ -185,6 +199,7 @@ export const ManualTestDefinition = z.object({
 export const TestDefinition = z.discriminatedUnion("kind", [
   ApiTestDefinition,
   UiTestDefinition,
+  A11yTestDefinition,
   ManualTestDefinition,
 ]);
 export type TestDefinition = z.infer<typeof TestDefinition>;

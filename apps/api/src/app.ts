@@ -6,6 +6,7 @@ import {
   NotFoundError,
   type OrgContext,
   Severity,
+  UiStep,
   ValidationError,
 } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
@@ -219,6 +220,20 @@ export function createApp(platform: Platform): Hono<Env> {
       })
       .parse(await c.req.json());
     return c.json(await platform.generateUiTest(c.var.ctx, c.req.param("id"), body), 201);
+  });
+
+  // Accessibility (axe-core, WCAG)
+  app.post("/v1/projects/:id/accessibility", async (c) => {
+    const body = z
+      .object({
+        pages: z.array(z.string().min(1)).min(1).max(50),
+        setup: z.array(UiStep).optional(),
+        targetUrl: z.string().url().optional(),
+        standard: z.enum(["wcag21aa", "wcag22aa"]).optional(),
+        failOn: z.enum(["minor", "moderate", "serious", "critical"]).optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.checkAccessibility(c.var.ctx, c.req.param("id"), body), 201);
   });
 
   // Change review ("Quality Brain")
