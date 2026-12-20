@@ -229,6 +229,12 @@ export function createConsole(platform: Platform): Hono<Env> {
             : html`<p class="muted">No scans yet. Run <code>qualvane scan</code> in CI or call <code>scan_security</code> from your agent.</p>`
         }
 
+        <form method="post" action="/console/projects/${p.id}/app-security" class="card"><div class="eyebrow">Check the running app's security (safe checks, no attacks)</div>
+          <div class="grid g2"><div><label>Test user A authorization (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div>
+          <div><label>Test user B authorization, for access-control checks (not stored)</label><input name="otherAuthHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
+          <label>Pages to check</label><input name="pages" value="/">
+          <p><button>Run security checks</button></p></form>
+
         <h2>Integrations</h2>
         <p class="muted">Defects are always kept here with full evidence. Connect Jira or GitHub Issues to mirror them both ways; credentials are encrypted.</p>
         ${
@@ -339,6 +345,18 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.post("/requirements/:id/review", async (c) => {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/app-security", async (c) => {
+    const b = await c.req.parseBody();
+    const s = await platform.security.scanApp(c.var.ctx, c.req.param("id"), {
+      authHeader: opt(b.authHeader),
+      otherAuthHeader: opt(b.otherAuthHeader),
+      pages: str(b.pages)
+        .split(/[\s,]+/)
+        .filter(Boolean),
+    });
+    const msg = `Security checks found ${s.summary.total} issue(s): ${s.summary.bySeverity.critical} critical, ${s.summary.bySeverity.high} high. See Security below.`;
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
   });
   app.post("/projects/:id/performance", async (c) => {
     const b = await c.req.parseBody();

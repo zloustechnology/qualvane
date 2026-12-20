@@ -307,6 +307,17 @@ export function createApp(platform: Platform): Hono<Env> {
       201,
     );
   });
+  app.post("/v1/projects/:id/app-security-checks", async (c) => {
+    const body = z
+      .object({
+        targetUrl: z.string().url().optional(),
+        authHeader: z.string().optional(),
+        otherAuthHeader: z.string().optional(),
+        pages: z.array(z.string()).max(20).optional(),
+      })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.security.scanApp(c.var.ctx, c.req.param("id"), body), 201);
+  });
   app.get("/v1/projects/:id/security-scans", async (c) =>
     c.json(await platform.security.list(c.var.ctx, c.req.param("id"))),
   );

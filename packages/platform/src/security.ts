@@ -1,7 +1,15 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { NotFoundError, newId, type OrgContext, requireScope, ValidationError } from "@qualvane/core";
-import { type Fetch, type Finding, scanDependencies, scanSecrets, toSarif } from "@qualvane/scanners";
+import { listOperations, parseOpenApi } from "@qualvane/mock";
+import {
+  checkRunningApp,
+  type Fetch,
+  type Finding,
+  scanDependencies,
+  scanSecrets,
+  toSarif,
+} from "@qualvane/scanners";
 import type { Platform } from "./platform.js";
 
 export interface SecurityScan {
@@ -79,7 +87,54 @@ export class SecurityScanner {
       }
     }
     findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
-    const previous = (await this.list(ctx, projectId, 1))[0];
+    return this.store(ctx, projectId, input.path, findings, dependencyCheck);
+  }
+
+  /**
+   * Safe security checks of the running app: headers, cookies, CORS, error leakage, authentication on every
+   * operation from the OpenAPI spec, and object-level access with a second test user.
+   */
+  async scanApp(
+    ctx: OrgContext,
+    projectId: string,
+    input: {
+      targetUrl?: string | undefined;
+      authHeader?: string | undefined;
+      otherAuthHeader?: string | undefined;
+      pages?: string[] | undefined;
+    },
+  ): Promise<SecurityScan> {
+    requireScope(ctx, "run");
+    const project = await this.platform.core.projects.get(ctx, projectId);
+    const baseUrl = input.targetUrl ?? project.baseUrl;
+    if (!baseUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
+    const operations = project.openapi
+      ? listOperations(parseOpenApi(project.openapi)).map((o) => ({
+          method: o.method,
+          path: o.path,
+          requiresAuth: o.requiresAuth,
+          hasBody: !!o.requestBody,
+        }))
+      : [];
+    const findings = await checkRunningApp({
+      baseUrl,
+      operations,
+      ...(input.authHeader ? { authHeader: input.authHeader } : {}),
+      ...(input.otherAuthHeader ? { otherAuthHeader: input.otherAuthHeader } : {}),
+      pages: input.pages ?? ["/"],
+      fetch: this.fetch,
+    });
+    return this.store(ctx, projectId, baseUrl, findings, input.otherAuthHeader ? "app (2 users)" : "app");
+  }
+
+  private async store(
+    ctx: OrgContext,
+    projectId: string,
+    target: string,
+    findings: Finding[],
+    dependencyCheck: string,
+  ): Promise<SecurityScan> {
+    const previous = (await this.list(ctx, projectId, 20)).find((s) => s.target === target);
     const seen = new Set(previous?.findings.map((f) => f.fingerprint) ?? []);
     const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
     for (const f of findings) bySeverity[f.severity]++;
@@ -94,11 +149,12 @@ export class SecurityScanner {
     const rows = await this.platform.core.db.query<Row>(
       `INSERT INTO security_scans (id, org_id, project_id, target, summary, findings)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [newId("scan"), ctx.orgId, projectId, input.path, JSON.stringify(summary), JSON.stringify(findings)],
+      [newId("scan"), ctx.orgId, projectId, target, JSON.stringify(summary), JSON.stringify(findings)],
     );
     const scan = toScan(rows[0]!);
     await this.platform.core.evidence.append(ctx, "security.scanned", scan.id, {
       projectId,
+      target,
       summary,
       fingerprints: findings.map((f) => f.fingerprint),
     });

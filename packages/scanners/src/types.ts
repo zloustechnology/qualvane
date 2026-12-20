@@ -1,7 +1,7 @@
 export type FindingSeverity = "critical" | "high" | "medium" | "low";
 
 export interface Finding {
-  tool: "secrets" | "dependencies";
+  tool: "secrets" | "dependencies" | "app";
   ruleId: string;
   severity: FindingSeverity;
   title: string;

@@ -498,6 +498,26 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
   );
 
   server.registerTool(
+    "check_app_security",
+    {
+      description:
+        "Safe security checks of the running app (no attack payloads): security headers, cookie flags, CORS, error leakage, authentication on every API operation, and object-level access (IDOR/BOLA) using a second test user's credentials. Only on systems you may test.",
+      inputSchema: {
+        projectId: z.string(),
+        targetUrl: z.string().optional(),
+        authHeader: z.string().optional().describe("Test user A"),
+        otherAuthHeader: z.string().optional().describe("Test user B, enables object-level access checks"),
+        pages: z.array(z.string()).optional().describe("HTML pages to check, default ['/']"),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const s = await platform.security.scanApp(ctx, a.projectId, a);
+        return { scanId: s.id, summary: s.summary, findings: s.findings };
+      }),
+  );
+
+  server.registerTool(
     "get_security_sarif",
     { description: "SARIF 2.1.0 report for a security scan.", inputSchema: { scanId: z.string() } },
     (a) => safe(() => platform.security.sarif(ctx, a.scanId)),
