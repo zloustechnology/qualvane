@@ -5,6 +5,31 @@ export const Id = z.string().min(1);
 export const ApiKeyScope = z.enum(["read", "write", "run", "admin"]);
 export type ApiKeyScope = z.infer<typeof ApiKeyScope>;
 
+/** People's roles. Each maps to API scopes (see ROLE_SCOPES in services/users.ts). */
+export const Role = z.enum(["owner", "admin", "qa", "developer", "viewer"]);
+export type Role = z.infer<typeof Role>;
+
+export const User = z.object({
+  id: z.string(),
+  orgId: z.string(),
+  email: z.string().email(),
+  name: z.string(),
+  role: Role,
+  disabled: z.boolean(),
+  createdAt: z.string(),
+});
+export type User = z.infer<typeof User>;
+
+export const Invite = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  role: Role,
+  invitedBy: z.string(),
+  expiresAt: z.string(),
+  acceptedAt: z.string().nullable(),
+});
+export type Invite = z.infer<typeof Invite>;
+
 export const Project = z.object({
   id: Id,
   orgId: Id,
@@ -362,6 +387,7 @@ export const DefectComment = z.object({
 // ---------- Evidence ----------
 
 export const EvidenceKind = z.enum([
+  "access.changed",
   "change.reviewed",
   "run.completed",
   "security.scanned",

@@ -65,7 +65,7 @@ export function layout(
 <title>${esc(title)} · ${esc(BRAND.name)}</title><link rel="icon" href="/console/assets/qualvane-app-icon.svg">
 <style>${CSS}</style></head><body>
 <header><a href="/console"><img src="/console/assets/qualvane-lockup-reverse.svg" alt="${esc(BRAND.name)}"></a>
-${opts.nav === false ? "" : `<nav><a href="/console">Projects</a><a href="/console/defects">Defects</a><a href="/console/evidence">Audit trail</a><a href="/console/logout">Sign out</a></nav>`}
+${opts.nav === false ? "" : `<nav><a href="/console">Projects</a><a href="/console/defects">Defects</a><a href="/console/evidence">Audit trail</a><a href="/console/team">Team</a><a href="/console/logout">Sign out</a></nav>`}
 <span class="tag">${esc(BRAND.tagline)}.</span></header>
 <main>${opts.flash ? `<div class="flash" role="status">${esc(opts.flash)}</div>` : ""}${body.html}</main></body></html>`;
 }

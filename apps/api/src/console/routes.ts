@@ -9,13 +9,12 @@ import {
 } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { type ConsoleEnv, type LoginLimiter, mountAuth } from "./auth.js";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
+import { mountTeam } from "./team.js";
 
-type Env = { Variables: { ctx: OrgContext } };
-
-const COOKIE = "qv_key";
+type Env = ConsoleEnv;
 const ASSETS = ["qualvane-mark.svg", "qualvane-lockup-reverse.svg", "qualvane-app-icon.svg"];
 const STATUSES: DefectStatus[] = ["new", "triaged", "in_progress", "fixed", "verified", "closed", "reopened"];
 
@@ -24,9 +23,13 @@ const opt = (v: unknown) => str(v) || undefined;
 
 /**
  * Server-rendered web console for people: review requirements, approve cases, run tests, work defects,
- * check the audit trail. Agents use the API/MCP instead. Auth: an API key, kept in an httpOnly cookie.
+ * check the audit trail. Agents use the API/MCP instead. Auth: email + password session or an API key,
+ * kept in an httpOnly cookie.
  */
-export function createConsole(platform: Platform): Hono<Env> {
+export function createConsole(
+  platform: Platform,
+  opts: { setupToken?: string | undefined; limiter?: LoginLimiter } = {},
+): Hono<Env> {
   const app = new Hono<Env>();
   const { core } = platform;
   const assets = new Map(
@@ -39,41 +42,8 @@ export function createConsole(platform: Platform): Hono<Env> {
     return c.body(svg, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" });
   });
 
-  app.get("/login", (c) =>
-    c.html(
-      layout(
-        "Sign in",
-        html`<div style="max-width:480px"><p class="eyebrow">${BRAND.name} console</p><h1>Sign in</h1>
-        <p class="muted">Use an API key from your administrator. It is kept in a secure cookie on this browser only.</p>
-        <form method="post" action="/console/login"><label for="k">API key</label><input id="k" name="key" type="password" autocomplete="off" required>
-        <p><button>Sign in</button></p></form></div>`,
-        { nav: false, flash: c.req.query("e") ? "That key is not valid." : undefined },
-      ),
-    ),
-  );
-  app.post("/login", async (c) => {
-    const key = str((await c.req.parseBody()).key);
-    if (!(await core.orgs.authenticate(key))) return c.redirect("/console/login?e=1");
-    setCookie(c, COOKIE, key, {
-      httpOnly: true,
-      sameSite: "Strict",
-      path: "/console",
-      secure: c.req.url.startsWith("https"),
-    });
-    return c.redirect("/console");
-  });
-  app.get("/logout", (c) => {
-    deleteCookie(c, COOKIE, { path: "/console" });
-    return c.redirect("/console/login");
-  });
-
-  app.use("*", async (c, next) => {
-    const key = getCookie(c, COOKIE);
-    const ctx = key ? await core.orgs.authenticate(key) : null;
-    if (!ctx) return c.redirect("/console/login");
-    c.set("ctx", { ...ctx, actor: `console:${ctx.actor}` });
-    await next();
-  });
+  mountAuth(app, platform, opts);
+  mountTeam(app, platform);
 
   app.onError((err, c) =>
     c.html(

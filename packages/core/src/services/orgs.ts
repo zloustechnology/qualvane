@@ -21,7 +21,7 @@ export class OrgService {
     scopes: ApiKeyScope[],
   ): Promise<{ id: string; key: string; scopes: ApiKeyScope[] }> {
     const id = newId("key");
-    const key = `vlk_${randomBytes(32).toString("base64url")}`;
+    const key = `qvk_${randomBytes(32).toString("base64url")}`;
     await this.db.query("INSERT INTO api_keys (id, org_id, name, key_hash, scopes) VALUES ($1,$2,$3,$4,$5)", [
       id,
       orgId,

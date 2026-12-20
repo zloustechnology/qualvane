@@ -91,7 +91,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M12 — Accounts, roles, limits
 
-- [ ] Users with password (scrypt) sign-in for the console, roles (owner/admin/qa/viewer/agent), invites, per-org LLM cost cap enforced in the gateway
+- [x] Users with password (scrypt) sign-in for the console, roles (owner/admin/qa/developer/viewer; agents use scoped API keys), invites, per-org LLM cost cap enforced in the gateway
 
 ### M13 — Background jobs and schedules
 
