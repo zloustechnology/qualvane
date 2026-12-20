@@ -148,11 +148,9 @@ export function synth(schema: JsonSchema | undefined, r: Rand, opts: SynthOption
           ? schema.exclusiveMaximum - 1
           : (schema.maximum ?? min + 10_000);
       if (inferred === "integer") return int(r, Math.ceil(min), Math.floor(max));
-      const n = opts.name?.toLowerCase() ?? "";
-      const v = min + r() * (max - min);
-      return n.includes("amount") || n.includes("balance") || n.includes("price")
-        ? Math.round(v * 100) / 100
-        : v;
+      // Two decimals keeps values realistic for money, rates and percentages; clamp back into bounds.
+      const v = Math.round((min + r() * (max - min)) * 100) / 100;
+      return Math.min(max, Math.max(min, v));
     }
     case "boolean":
       return r() < 0.5;

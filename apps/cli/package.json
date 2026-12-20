@@ -7,6 +7,14 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "commander": "^15.1.0"
+    "commander": "^15.1.0",
+    "@vlayer/runner": "workspace:*",
+    "@vlayer/core": "workspace:*"
+  },
+  "bin": {
+    "vlayer": "./src/main.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts"
   }
 }

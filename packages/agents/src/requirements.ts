@@ -213,7 +213,7 @@ export function heuristicReview(
     });
   }
 
-  const weights: Record<Severity, number> = { critical: 25, high: 15, medium: 8, low: 3 };
+  const weights: Record<Severity, number> = { critical: 20, high: 12, medium: 6, low: 2 };
   const score = Math.max(5, 100 - findings.reduce((s, f) => s + weights[f.severity], 0));
 
   const subject = req.title.replace(/^as an? [^,]+?,?\s*i (want to|can)\s*/i, "").trim() || req.title;

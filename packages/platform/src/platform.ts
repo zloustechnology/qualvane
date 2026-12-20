@@ -266,7 +266,9 @@ export class Platform {
           signature: r.failureSignature,
           testCaseId: tc.id,
         });
-        defects.push(d);
+        const i = defects.findIndex((x) => x.defect.id === d.defect.id);
+        if (i >= 0) defects[i] = { defect: d.defect, created: defects[i]!.created || d.created };
+        else defects.push(d);
         await this.core.runs.setResultDefect(ctx, result.id, d.defect.id);
         result = { ...result, defectId: d.defect.id };
       }
@@ -310,7 +312,7 @@ export class Platform {
     const summary =
       `${s.passed}/${s.total} passed. ` +
       (realDefects
-        ? `${realDefects} product defect(s): ${report.defects.map((d) => `${d.defect.key} ${d.defect.title}`).join("; ")}. `
+        ? `${realDefects} failing check(s) caused by ${report.defects.length} product defect(s): ${report.defects.map((d) => `${d.defect.key} ${d.defect.title}`).join("; ")} `
         : "") +
       (envProblems ? `${envProblems} environment problem(s); fix the environment and re-run. ` : "");
     return { verdict, report, summary: summary.trim() };

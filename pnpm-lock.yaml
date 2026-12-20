@@ -60,6 +60,9 @@ importers:
       '@vlayer/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@vlayer/demo-bank':
+        specifier: workspace:*
+        version: link:../../examples/demo-bank
       '@vlayer/mock':
         specifier: workspace:*
         version: link:../../packages/mock
@@ -78,6 +81,12 @@ importers:
 
   apps/cli:
     dependencies:
+      '@vlayer/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vlayer/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       commander:
         specifier: ^15.1.0
         version: 15.1.0
@@ -105,6 +114,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@vlayer/demo-bank':
+        specifier: workspace:*
+        version: link:../../examples/demo-bank
 
   examples/demo-bank: {}
 

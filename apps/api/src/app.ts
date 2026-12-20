@@ -1,0 +1,297 @@
+import {
+  BRAND,
+  CreateRequirementInput,
+  DefectStatus,
+  ForbiddenError,
+  NotFoundError,
+  type OrgContext,
+  Severity,
+  ValidationError,
+} from "@vlayer/core";
+import type { Platform } from "@vlayer/platform";
+import { Hono } from "hono";
+import { z } from "zod";
+
+type Env = { Variables: { ctx: OrgContext } };
+
+const RunInput = z.object({
+  targetUrl: z.string().url().optional(),
+  authHeader: z.string().optional(),
+  testCaseIds: z.array(z.string()).optional(),
+  tag: z.string().optional(),
+});
+
+export function createApp(platform: Platform): Hono<Env> {
+  const app = new Hono<Env>();
+  const { core } = platform;
+
+  app.onError((err, c) => {
+    if (err instanceof z.ZodError) return c.json({ error: "validation_failed", issues: err.issues }, 400);
+    if (err instanceof ValidationError)
+      return c.json({ error: "validation_failed", message: err.message }, 400);
+    if (err instanceof NotFoundError) return c.json({ error: "not_found", message: err.message }, 404);
+    if (err instanceof ForbiddenError) return c.json({ error: "forbidden", message: err.message }, 403);
+    console.error(err);
+    return c.json({ error: "internal_error" }, 500);
+  });
+
+  app.get("/health", (c) => c.json({ ok: true, name: BRAND.name }));
+  app.get("/openapi.json", (c) => c.json(openApiDocument()));
+
+  app.use("/v1/*", async (c, next) => {
+    const header = c.req.header("authorization") ?? "";
+    const key = header.startsWith("Bearer ") ? header.slice(7) : (c.req.header("x-api-key") ?? "");
+    const ctx = key ? await core.orgs.authenticate(key) : null;
+    if (!ctx) return c.json({ error: "unauthorized" }, 401);
+    c.set("ctx", ctx);
+    await next();
+  });
+
+  // Projects
+  app.get("/v1/projects", async (c) => c.json(await core.projects.list(c.var.ctx)));
+  app.post("/v1/projects", async (c) => {
+    const body = z
+      .object({
+        name: z.string().min(1),
+        baseUrl: z.string().url().optional(),
+        openapi: z.unknown().optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.createProject(c.var.ctx, body), 201);
+  });
+  app.get("/v1/projects/:id", async (c) => c.json(await core.projects.get(c.var.ctx, c.req.param("id"))));
+  app.patch("/v1/projects/:id", async (c) => {
+    const body = z
+      .object({ name: z.string().optional(), baseUrl: z.string().url().nullable().optional() })
+      .parse(await c.req.json());
+    return c.json(await core.projects.update(c.var.ctx, c.req.param("id"), body));
+  });
+  app.post("/v1/projects/:id/openapi", async (c) => {
+    const text = await c.req.text();
+    const p = await platform.importOpenApi(c.var.ctx, c.req.param("id"), text);
+    return c.json({ id: p.id, imported: true });
+  });
+
+  // Requirements
+  app.get("/v1/projects/:id/requirements", async (c) =>
+    c.json(await core.requirements.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.post("/v1/requirements", async (c) => {
+    const body = CreateRequirementInput.parse(await c.req.json());
+    return c.json(await platform.addRequirement(c.var.ctx, body), 201);
+  });
+  app.get("/v1/requirements/:id", async (c) => {
+    const id = c.req.param("id");
+    const [requirement, review] = await Promise.all([
+      core.requirements.get(c.var.ctx, id),
+      core.requirements.latestReview(c.var.ctx, id),
+    ]);
+    return c.json({ requirement, latestReview: review });
+  });
+  app.post("/v1/requirements/:id/review", async (c) =>
+    c.json(await platform.reviewRequirement(c.var.ctx, c.req.param("id"))),
+  );
+  app.post("/v1/reviews/:id/accept", async (c) => {
+    const body = z
+      .object({ titles: z.array(z.string()).optional() })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.acceptCriteria(c.var.ctx, c.req.param("id"), body.titles), 201);
+  });
+
+  // Test cases
+  app.post("/v1/projects/:id/test-cases/generate", async (c) => {
+    const body = z
+      .object({
+        fromRequirementId: z.string().optional(),
+        useLlm: z.boolean().optional(),
+        operationIds: z.array(z.string()).optional(),
+        tags: z.array(z.string()).optional(),
+      })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.generateTestCases(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.get("/v1/projects/:id/test-cases", async (c) => {
+    const q = z
+      .object({
+        status: z.enum(["draft", "approved", "rejected", "retired"]).optional(),
+        type: z.enum(["functional", "api", "performance", "security", "accessibility", "uat"]).optional(),
+        tag: z.string().optional(),
+        requirementId: z.string().optional(),
+      })
+      .parse(c.req.query());
+    return c.json(await core.testCases.list(c.var.ctx, { projectId: c.req.param("id"), ...q }));
+  });
+  app.get("/v1/test-cases/:id", async (c) => c.json(await core.testCases.get(c.var.ctx, c.req.param("id"))));
+  app.patch("/v1/test-cases/:id", async (c) =>
+    c.json(await core.testCases.update(c.var.ctx, c.req.param("id"), await c.req.json())),
+  );
+  app.post("/v1/test-cases/approve", async (c) => {
+    const body = z.object({ ids: z.array(z.string()).min(1) }).parse(await c.req.json());
+    return c.json(await core.testCases.setStatusMany(c.var.ctx, body.ids, "approved"));
+  });
+
+  // Runs
+  app.post("/v1/projects/:id/runs", async (c) => {
+    const body = RunInput.parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.runTests(c.var.ctx, { projectId: c.req.param("id"), ...body }), 201);
+  });
+  app.post("/v1/projects/:id/verify-change", async (c) => {
+    const body = RunInput.extend({ description: z.string().optional() }).parse(
+      await c.req.json().catch(() => ({})),
+    );
+    const v = await platform.verifyChange(c.var.ctx, { projectId: c.req.param("id"), ...body });
+    return c.json({
+      verdict: v.verdict,
+      summary: v.summary,
+      runId: v.report.run.id,
+      defects: v.report.defects.map((d) => d.defect),
+    });
+  });
+  app.get("/v1/projects/:id/runs", async (c) => c.json(await core.runs.list(c.var.ctx, c.req.param("id"))));
+  app.get("/v1/runs/:id", async (c) => c.json(await platform.getRun(c.var.ctx, c.req.param("id"))));
+
+  // Defects
+  app.get("/v1/defects", async (c) => {
+    const q = z
+      .object({ projectId: z.string().optional(), status: DefectStatus.optional() })
+      .parse(c.req.query());
+    return c.json(await core.defects.list(c.var.ctx, q));
+  });
+  app.get("/v1/defects/:id", async (c) => {
+    const d = await core.defects.get(c.var.ctx, c.req.param("id"));
+    return c.json({ ...d, comments: await core.defects.comments(c.var.ctx, d.id) });
+  });
+  app.patch("/v1/defects/:id", async (c) => {
+    const body = z
+      .object({
+        status: DefectStatus.optional(),
+        note: z.string().optional(),
+        owner: z.string().nullable().optional(),
+        severity: Severity.optional(),
+        title: z.string().optional(),
+      })
+      .parse(await c.req.json());
+    const id = c.req.param("id");
+    let d = await core.defects.update(c.var.ctx, id, body);
+    if (body.status) d = await core.defects.transition(c.var.ctx, id, body.status, body.note);
+    else if (body.note) await core.defects.comment(c.var.ctx, d.id, body.note);
+    return c.json(d);
+  });
+  app.post("/v1/defects/:id/verify", async (c) => {
+    const body = z
+      .object({ targetUrl: z.string().url().optional(), authHeader: z.string().optional() })
+      .parse(await c.req.json().catch(() => ({})));
+    const v = await platform.verifyDefect(c.var.ctx, c.req.param("id"), body);
+    return c.json({ defect: v.defect, passed: v.passed, runId: v.report.run.id });
+  });
+
+  // Data and mocks
+  app.post("/v1/test-data", async (c) => {
+    const body = z
+      .object({
+        entity: z.string().optional(),
+        schema: z.record(z.string(), z.unknown()).optional(),
+        count: z.number().int().min(1).max(10_000),
+        seed: z.number().int().optional(),
+        overrides: z.record(z.string(), z.unknown()).optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(platform.generateTestData(body));
+  });
+  app.post("/v1/projects/:id/mock", async (c) =>
+    c.json(await platform.startMock(c.var.ctx, c.req.param("id")), 201),
+  );
+  app.delete("/v1/projects/:id/mock", async (c) =>
+    c.json({ stopped: await platform.stopMock(c.var.ctx, c.req.param("id")) }),
+  );
+
+  // Evidence
+  app.get("/v1/evidence", async (c) => {
+    const q = z.object({ subjectId: z.string().optional() }).parse(c.req.query());
+    return c.json(await core.evidence.list(c.var.ctx, q));
+  });
+  app.get("/v1/evidence/verify", async (c) => c.json(await core.evidence.verify(c.var.ctx)));
+
+  return app;
+}
+
+/** Hand-maintained index of routes; the platform's own self-test imports this spec. */
+export function openApiDocument() {
+  const ok = (desc = "ok") => ({
+    description: desc,
+    content: { "application/json": { schema: { type: "object" } } },
+  });
+  const okArr = {
+    description: "ok",
+    content: { "application/json": { schema: { type: "array", items: { type: "object" } } } },
+  };
+  return {
+    openapi: "3.0.3",
+    info: { title: `${BRAND.name} API`, version: "0.1.0" },
+    security: [{ bearer: [] }],
+    components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },
+    paths: {
+      "/health": { get: { operationId: "health", security: [], responses: { "200": ok() } } },
+      "/v1/projects": {
+        get: { operationId: "listProjects", responses: { "200": okArr } },
+        post: {
+          operationId: "createProject",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["name"],
+                  properties: { name: { type: "string", minLength: 1, example: "Self-test project" } },
+                },
+              },
+            },
+          },
+          responses: { "201": ok("created"), "400": ok("invalid") },
+        },
+      },
+      "/v1/defects": { get: { operationId: "listDefects", responses: { "200": okArr } } },
+      "/v1/evidence/verify": {
+        get: {
+          operationId: "verifyEvidence",
+          responses: {
+            "200": {
+              description: "ok",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["valid", "count"],
+                    properties: { valid: { type: "boolean" }, count: { type: "integer" } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/v1/test-data": {
+        post: {
+          operationId: "generateTestData",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["count"],
+                  properties: {
+                    entity: { type: "string", example: "account" },
+                    count: { type: "integer", minimum: 1, maximum: 10000, example: 3 },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": okArr, "400": ok("invalid") },
+        },
+      },
+    },
+  };
+}

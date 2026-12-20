@@ -1,0 +1,216 @@
+#!/usr/bin/env -S npx tsx
+import { readFileSync } from "node:fs";
+import { BRAND, type TestCase } from "@vlayer/core";
+import { exportTests } from "@vlayer/runner";
+import { Command } from "commander";
+import { ApiClient } from "./client.js";
+
+const program = new Command(BRAND.cliName).description(`${BRAND.name}: ${BRAND.tagline}`);
+program
+  .option("--url <url>", "API URL", process.env.VLAYER_URL ?? "http://localhost:4000")
+  .option("--key <key>", "API key (or VLAYER_API_KEY)", process.env.VLAYER_API_KEY)
+  .option("--json", "print raw JSON");
+
+const api = () => {
+  const o = program.opts<{ url: string; key?: string }>();
+  if (!o.key) throw new Error("Set VLAYER_API_KEY or pass --key");
+  return new ApiClient(o.url, o.key);
+};
+const out = (v: unknown, pretty?: () => void) => {
+  if (program.opts().json || !pretty) console.log(JSON.stringify(v, null, 2));
+  else pretty();
+};
+
+const projects = program.command("projects").description("manage projects");
+projects.command("list").action(async () => {
+  const ps = await api().call<{ id: string; name: string; baseUrl: string | null }[]>("GET", "/v1/projects");
+  out(ps, () => console.table(ps.map((p) => ({ id: p.id, name: p.name, baseUrl: p.baseUrl }))));
+});
+projects
+  .command("create <name>")
+  .option("--base-url <url>")
+  .option("--openapi <file>", "OpenAPI spec file (YAML or JSON)")
+  .action(async (name: string, o: { baseUrl?: string; openapi?: string }) => {
+    const p = await api().call("POST", "/v1/projects", {
+      name,
+      ...(o.baseUrl ? { baseUrl: o.baseUrl } : {}),
+      ...(o.openapi ? { openapi: readFileSync(o.openapi, "utf8") } : {}),
+    });
+    out(p, () => console.log(`Created ${p.id}`));
+  });
+projects.command("import-openapi <projectId> <file>").action(async (id: string, file: string) => {
+  out(await api().call("POST", `/v1/projects/${id}/openapi`, undefined, readFileSync(file, "utf8")));
+});
+
+const req = program.command("req").description("requirements");
+req
+  .command("add <projectId> <title>")
+  .option("-d, --description <text>", "", "")
+  .option("-a, --acceptance <text>")
+  .action(async (projectId: string, title: string, o: { description: string; acceptance?: string }) => {
+    const r = await api().call("POST", "/v1/requirements", {
+      projectId,
+      title,
+      description: o.description,
+      ...(o.acceptance ? { acceptanceCriteria: o.acceptance } : {}),
+    });
+    out(r, () => console.log(`Added ${r.id}`));
+  });
+req.command("review <requirementId>").action(async (id: string) => {
+  const r = await api().call("POST", `/v1/requirements/${id}/review`);
+  out(r, () => {
+    console.log(`Score ${r.score}/100: ${r.summary}\n`);
+    for (const f of r.findings)
+      console.log(`- [${f.severity}] ${f.check}: ${f.problem}\n    -> ${f.suggestion}`);
+    console.log(
+      `\nProposed rewrite:\n${r.proposedDescription}\n\nReview id: ${r.id} (accept criteria: ${BRAND.cliName} req accept ${r.id})`,
+    );
+  });
+});
+req.command("accept <reviewId>").action(async (id: string) => {
+  const cs = await api().call<{ id: string; title: string }[]>("POST", `/v1/reviews/${id}/accept`, {});
+  out(cs, () => console.log(`Created ${cs.length} draft case(s)`));
+});
+
+const cases = program.command("cases").description("test cases");
+cases.command("generate <projectId>").action(async (id: string) => {
+  const cs = await api().call<{ id: string; title: string }[]>(
+    "POST",
+    `/v1/projects/${id}/test-cases/generate`,
+    {},
+  );
+  out(cs, () => console.log(`Generated ${cs.length} draft case(s)`));
+});
+cases
+  .command("list <projectId>")
+  .option("--status <status>")
+  .action(async (id: string, o: { status?: string }) => {
+    const cs = await api().call<TestCase[]>(
+      "GET",
+      `/v1/projects/${id}/test-cases${o.status ? `?status=${o.status}` : ""}`,
+    );
+    out(cs, () =>
+      console.table(cs.map((c) => ({ id: c.id, status: c.status, priority: c.priority, title: c.title }))),
+    );
+  });
+cases
+  .command("approve <projectId>")
+  .option("--all-drafts", "approve every draft case of the project")
+  .argument("[ids...]")
+  .action(async (projectId: string, ids: string[], o: { allDrafts?: boolean }) => {
+    let toApprove = ids;
+    if (o.allDrafts) {
+      const cs = await api().call<TestCase[]>("GET", `/v1/projects/${projectId}/test-cases?status=draft`);
+      toApprove = cs.map((c) => c.id);
+    }
+    if (!toApprove.length) return console.log("Nothing to approve");
+    const r = await api().call<unknown[]>("POST", "/v1/test-cases/approve", { ids: toApprove });
+    out(r, () => console.log(`Approved ${r.length} case(s)`));
+  });
+cases.command("export <projectId> <outDir>").action(async (id: string, dir: string) => {
+  const cs = await api().call<TestCase[]>("GET", `/v1/projects/${id}/test-cases?status=approved&type=api`);
+  const files = exportTests(cs, dir);
+  console.log(
+    `Wrote ${files.length} files. Run: BASE_URL=<url> AUTH_HEADER='Bearer <token>' node --test ${dir}/*.test.mjs`,
+  );
+});
+
+const runOpts = (c: Command) =>
+  c
+    .option("--target <url>", "system under test URL")
+    .option("--auth <header>", "Authorization header for the target")
+    .option("--tag <tag>");
+
+runOpts(program.command("run <projectId>").description("run approved tests")).action(
+  async (id: string, o: { target?: string; auth?: string; tag?: string }) => {
+    const r = await api().call("POST", `/v1/projects/${id}/runs`, {
+      targetUrl: o.target,
+      authHeader: o.auth,
+      tag: o.tag,
+    });
+    out(r, () => {
+      const s = r.run.summary;
+      console.log(`Run ${r.run.id}: ${r.run.status.toUpperCase()} (${s.passed}/${s.total} passed)`);
+      for (const d of r.defects)
+        console.log(
+          `  ${d.created ? "NEW" : "again"} ${d.defect.key} [${d.defect.severity}] ${d.defect.title}`,
+        );
+    });
+    if (r.run.status !== "passed") process.exitCode = 1;
+  },
+);
+runOpts(
+  program.command("verify <projectId>").description("verify a change: one verdict for CI or an agent"),
+).action(async (id: string, o: { target?: string; auth?: string; tag?: string }) => {
+  const v = await api().call("POST", `/v1/projects/${id}/verify-change`, {
+    targetUrl: o.target,
+    authHeader: o.auth,
+    tag: o.tag,
+  });
+  out(v, () => console.log(`${v.verdict.toUpperCase()}: ${v.summary}`));
+  if (v.verdict !== "pass") process.exitCode = 1;
+});
+
+const defects = program.command("defects").description("built-in defect tracker");
+defects
+  .command("list")
+  .option("--status <status>")
+  .action(async (o: { status?: string }) => {
+    const ds = await api().call<{ key: string; status: string; severity: string; title: string }[]>(
+      "GET",
+      `/v1/defects${o.status ? `?status=${o.status}` : ""}`,
+    );
+    out(ds, () =>
+      console.table(
+        ds.map((d) => ({ key: d.key, status: d.status, severity: d.severity, title: d.title.slice(0, 80) })),
+      ),
+    );
+  });
+defects.command("show <key>").action(async (k: string) => out(await api().call("GET", `/v1/defects/${k}`)));
+defects
+  .command("move <key> <status>")
+  .option("-n, --note <text>")
+  .action(async (k: string, status: string, o: { note?: string }) => {
+    const d = await api().call("PATCH", `/v1/defects/${k}`, { status, note: o.note });
+    out(d, () => console.log(`${d.key} is now ${d.status}`));
+  });
+runOpts(defects.command("verify <key>")).action(async (k: string, o: { target?: string; auth?: string }) => {
+  const v = await api().call("POST", `/v1/defects/${k}/verify`, { targetUrl: o.target, authHeader: o.auth });
+  out(v, () =>
+    console.log(`${v.defect.key}: ${v.passed ? "fix verified" : "still failing"}, status ${v.defect.status}`),
+  );
+});
+
+program
+  .command("data <entity>")
+  .description("generate synthetic test data (customer, account, transaction, loan, policy)")
+  .option("-n, --count <n>", "", "5")
+  .option("--seed <n>")
+  .action(async (entity: string, o: { count: string; seed?: string }) => {
+    out(
+      await api().call("POST", "/v1/test-data", {
+        entity,
+        count: Number(o.count),
+        ...(o.seed ? { seed: Number(o.seed) } : {}),
+      }),
+    );
+  });
+
+program
+  .command("evidence")
+  .description("verify the audit trail")
+  .action(async () => {
+    const v = await api().call("GET", "/v1/evidence/verify");
+    out(v, () =>
+      console.log(
+        v.valid
+          ? `Audit trail intact (${v.count} records)`
+          : `BROKEN at #${v.brokenAt.seq}: ${v.brokenAt.reason}`,
+      ),
+    );
+  });
+
+program.parseAsync().catch((e: Error) => {
+  console.error(e.message);
+  process.exit(1);
+});

@@ -10,50 +10,50 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M0 — Foundation
 
-- [ ] Monorepo (pnpm, TypeScript strict, Vitest, Biome), CI workflow
-- [ ] `packages/core`: zod domain schemas, Drizzle schema + migrations, PGlite/Postgres DB factory, OrgContext, API keys
-- [ ] Model gateway with `AnthropicLLM` and `FakeLLM`, cost/usage logging
-- [ ] Evidence store (hash chain + HMAC) with `verifyChain()`
-- [ ] `mask()` for PII/secrets
+- [x] Monorepo (pnpm, TypeScript strict, Vitest, Biome), CI workflow
+- [x] `packages/core`: zod domain schemas, Drizzle schema + migrations, PGlite/Postgres DB factory, OrgContext, API keys
+- [x] Model gateway with `AnthropicLLM` and `FakeLLM`, cost/usage logging
+- [x] Evidence store (hash chain + HMAC) with `verifyChain()`
+- [x] `mask()` for PII/secrets
 
 ### M1 — Requirements quality
 
-- [ ] `reviewRequirement` agent: score, findings per check, rewrite, Given/When/Then criteria
-- [ ] Service + API `POST /v1/requirements`, `POST /v1/requirements/:id/review`
-- [ ] Accepting criteria creates draft TestCases linked to the requirement
-- [ ] MCP tools `review_requirement`, `list_requirements`
+- [x] `reviewRequirement` agent: score, findings per check, rewrite, Given/When/Then criteria
+- [x] Service + API `POST /v1/requirements`, `POST /v1/requirements/:id/review`
+- [x] Accepting criteria creates draft TestCases linked to the requirement
+- [x] MCP tools `review_requirement`, `list_requirements`
 
 ### M2 — Test cases and API test generation
 
-- [ ] Import OpenAPI 3 spec into a project (`POST /v1/projects/:id/openapi`)
-- [ ] Deterministic case designer: per operation, schema/status checks, required-field negative cases, auth check if security defined
-- [ ] LLM case designer (optional, adds business-flow chains and boundary cases)
-- [ ] Case review: approve / reject / edit (`PATCH /v1/test-cases/:id`)
-- [ ] Code generator: approved API cases → plain TypeScript test files (`node:test` + fetch), written to an output directory (customer repo path)
-- [ ] MCP tools `import_openapi`, `generate_test_cases`, `list_test_cases`, `approve_test_case`, `export_tests`
+- [x] Import OpenAPI 3 spec into a project (`POST /v1/projects/:id/openapi`)
+- [x] Deterministic case designer: per operation, schema/status checks, required-field negative cases, auth check if security defined
+- [x] LLM case designer (optional, adds business-flow chains and boundary cases)
+- [x] Case review: approve / reject / edit (`PATCH /v1/test-cases/:id`)
+- [x] Code generator: approved API cases → plain TypeScript test files (`node:test` + fetch), written to an output directory (customer repo path)
+- [x] MCP tools `import_openapi`, `generate_test_cases`, `list_test_cases`, `approve_test_case`, `export_tests`
 
 ### M3 — Mocks and test data
 
-- [ ] `packages/mock`: serve any OpenAPI spec as a mock server with schema-valid synthetic responses (seeded, deterministic); per-operation overrides
-- [ ] Synthetic data generator from a JSON schema / named entity, with seed; finance-aware formats (IBAN, currency amounts, masked PAN, dates)
-- [ ] MCP tools `start_mock`, `generate_test_data`
+- [x] `packages/mock`: serve any OpenAPI spec as a mock server with schema-valid synthetic responses (seeded, deterministic); per-operation overrides
+- [x] Synthetic data generator from a JSON schema / named entity, with seed; finance-aware formats (IBAN, currency amounts, masked PAN, dates)
+- [x] MCP tools `start_mock`, `generate_test_data`
 
 ### M4 — Runs, triage, defects, evidence
 
-- [ ] Runner executes API cases directly (in-process HTTP executor using case definitions), records per-test results and artifacts (request/response, masked)
-- [ ] Run service + API + MCP `run_tests`, `get_run`; run verdict (pass / fail / error)
-- [ ] Triage: rule-based classifier (network/env errors → environment; schema drift on intended change → needs update; retry-pass → flaky) + optional LLM explanation
-- [ ] Built-in defect tracker: create from failures, duplicate grouping by signature, lifecycle transitions with validation, comments
-- [ ] Fix verification: `verify_defect` reruns linked cases, closes or reopens
-- [ ] Evidence record per run and per approval; `GET /v1/evidence/verify`
-- [ ] MCP tools `list_defects`, `update_defect`, `verify_defect`, `verify_change` (phase-1 version: runs approved cases for the project and returns verdict + defects)
+- [x] Runner executes API cases directly (in-process HTTP executor using case definitions), records per-test results and artifacts (request/response, masked)
+- [x] Run service + API + MCP `run_tests`, `get_run`; run verdict (pass / fail / error)
+- [x] Triage: rule-based classifier (network/env errors → environment; schema drift on intended change → needs update; retry-pass → flaky) + optional LLM explanation
+- [x] Built-in defect tracker: create from failures, duplicate grouping by signature, lifecycle transitions with validation, comments
+- [x] Fix verification: `verify_defect` reruns linked cases, closes or reopens
+- [x] Evidence record per run and per approval; `GET /v1/evidence/verify`
+- [x] MCP tools `list_defects`, `update_defect`, `verify_defect`, `verify_change` (phase-1 version: runs approved cases for the project and returns verdict + defects)
 
 ### M5 — Demo, CLI, self-test
 
-- [ ] `examples/demo-bank`: tiny banking API (accounts, transfers) with an OpenAPI spec and a seeded bug toggle
-- [ ] `pnpm demo` script: full flow in §3, printing a summary
-- [ ] CLI `vlayer` covering the same flow against the API
-- [ ] Platform self-test: the API's own OpenAPI spec is imported and tested by the platform in CI
+- [x] `examples/demo-bank`: tiny banking API (accounts, transfers) with an OpenAPI spec and a seeded bug toggle
+- [x] `pnpm demo` script: full flow in §3, printing a summary
+- [x] CLI `vlayer` covering the same flow against the API
+- [x] Platform self-test: the API's own OpenAPI spec is imported and tested by the platform in CI
 
 ### M6 — Integrations and console (phase 1b, after M5)
 
