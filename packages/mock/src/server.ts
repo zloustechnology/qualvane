@@ -22,6 +22,13 @@ export interface MockServerOptions {
   validateRequests?: boolean;
   /** Return 401 when an operation requires auth and no Authorization header/API key is sent (default true). */
   enforceAuth?: boolean;
+  /**
+   * Remember writes: POST to a collection stores the record, GET lists it and GET/PUT/PATCH/DELETE on
+   * /collection/{id} work on it. Unknown ids give 404.
+   */
+  stateful?: boolean;
+  /** Seed records per collection path, e.g. { "/accounts": [...] } (implies stateful for those paths). */
+  data?: Record<string, unknown[]>;
 }
 
 export interface MockServer {
@@ -29,6 +36,8 @@ export interface MockServer {
   operations: Operation[];
   /** Requests received, newest last (masked bodies are the caller's job). */
   log: { method: string; path: string; status: number; operationId: string | null }[];
+  /** Stateful store: collection path -> records. */
+  store: Map<string, Record<string, unknown>[]>;
   setOverride(operationId: string, o: MockOverride | null): void;
   close(): Promise<void>;
 }
@@ -68,6 +77,25 @@ export async function startMockServer(doc: OpenApiDoc, opts: MockServerOptions =
   const overrides = new Map(Object.entries(opts.overrides ?? {}));
   const log: MockServer["log"] = [];
   const seed = opts.seed ?? 42;
+  const store = new Map<string, Record<string, unknown>[]>();
+  for (const [k, v] of Object.entries(opts.data ?? {})) {
+    store.set(
+      k,
+      v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({ ...x })),
+    );
+  }
+  const collections = new Set(operations.filter((o) => !o.path.includes("{")).map((o) => o.path));
+  /** For a matched operation: its collection path and, for item paths, the id from the URL. */
+  const stateOf = (op: Operation, pathname: string): { coll: string; id: string | null } | null => {
+    if (!opts.stateful && !opts.data) return null;
+    const item = /^(.*)\/\{[^}]+\}$/.exec(op.path);
+    if (item && collections.has(item[1]!)) {
+      if (!opts.stateful && !store.has(item[1]!)) return null;
+      return { coll: item[1]!, id: decodeURIComponent(pathname.split("/").pop()!) };
+    }
+    if (collections.has(op.path) && (opts.stateful || store.has(op.path))) return { coll: op.path, id: null };
+    return null;
+  };
 
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://mock");
@@ -125,6 +153,44 @@ export async function startMockServer(doc: OpenApiDoc, opts: MockServerOptions =
       }
       const code = successCode(op);
       const schema = op.responses[code] ?? null;
+      const st = stateOf(op, url.pathname);
+      if (st) {
+        const rows = store.get(st.coll) ?? [];
+        store.set(st.coll, rows);
+        const idx = st.id === null ? -1 : rows.findIndex((x) => String(x.id) === st.id);
+        if (st.id === null && method === "GET") {
+          return send(
+            Number(code),
+            schema?.type === "array" || !schema ? rows : { items: rows },
+            {},
+            op.operationId,
+          );
+        }
+        if (st.id === null && method === "POST") {
+          const r0 = rng(seedFrom(`${seed}:${method}:${url.pathname}:${rows.length}`));
+          const created = merge(schema ? synth(schema, r0) : {}, body, schema) as Record<string, unknown>;
+          const rec = { ...created, id: created.id ?? `${st.coll.split("/").pop()}-${rows.length + 1}` };
+          rows.push(rec);
+          return send(Number(code), rec, {}, op.operationId);
+        }
+        if (st.id !== null) {
+          if (idx < 0) return send(404, { error: "not found", id: st.id }, {}, op.operationId);
+          if (method === "GET") return send(Number(code), rows[idx], {}, op.operationId);
+          if (method === "DELETE") {
+            rows.splice(idx, 1);
+            return send(Number(code), undefined, {}, op.operationId);
+          }
+          if (method === "PUT" || method === "PATCH") {
+            const base = method === "PUT" ? { id: rows[idx]!.id } : rows[idx]!;
+            rows[idx] = {
+              ...base,
+              ...(body && typeof body === "object" ? (body as object) : {}),
+              id: rows[idx]!.id,
+            };
+            return send(Number(code), rows[idx], {}, op.operationId);
+          }
+        }
+      }
       const r = rng(seedFrom(`${seed}:${method}:${url.pathname}`));
       const generated = schema ? synth(schema, r) : undefined;
       const payload =
@@ -143,6 +209,7 @@ export async function startMockServer(doc: OpenApiDoc, opts: MockServerOptions =
     url: `http://${opts.host ?? "127.0.0.1"}:${addr.port}`,
     operations,
     log,
+    store,
     setOverride(id, o) {
       if (o) overrides.set(id, o);
       else overrides.delete(id);

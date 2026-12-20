@@ -440,3 +440,27 @@ export const ChangeReview = z.object({
   createdAt: z.string(),
 });
 export type ChangeReview = z.infer<typeof ChangeReview>;
+
+// ---------- Test data ----------
+
+/** Spec of a reproducible synthetic data set (same spec + seed = same data). */
+export const DataSetSpec = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("bank"),
+    customers: z.number().int().min(1).max(2000),
+    accountsPerCustomer: z.number().int().min(1).max(10).optional(),
+    transactionsPerAccount: z.number().int().min(0).max(200).optional(),
+    country: z.string().length(2).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    kind: z.literal("entity"),
+    entity: z.string(),
+    count: z.number().int().min(1).max(10_000),
+    /** Collection name the records are served under in mocks, default entity + "s". */
+    collection: z.string().optional(),
+    overrides: z.record(z.string(), z.unknown()).optional(),
+    seed: z.number().int().optional(),
+  }),
+]);
+export type DataSetSpec = z.infer<typeof DataSetSpec>;

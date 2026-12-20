@@ -202,8 +202,25 @@ export function createApp(platform: Platform): Hono<Env> {
       .parse(await c.req.json());
     return c.json(platform.generateTestData(body));
   });
-  app.post("/v1/projects/:id/mock", async (c) =>
-    c.json(await platform.startMock(c.var.ctx, c.req.param("id")), 201),
+  app.post("/v1/projects/:id/mock", async (c) => {
+    const body = z
+      .object({
+        seed: z.number().int().optional(),
+        stateful: z.boolean().optional(),
+        dataSetId: z.string().optional(),
+      })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await platform.startMock(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.post("/v1/projects/:id/data-sets", async (c) => {
+    const body = z.object({ name: z.string().min(1).max(100), spec: z.unknown() }).parse(await c.req.json());
+    return c.json(await platform.dataSets.create(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.get("/v1/projects/:id/data-sets", async (c) =>
+    c.json(await platform.dataSets.list(c.var.ctx, c.req.param("id"))),
+  );
+  app.get("/v1/projects/:id/data-sets/:ds", async (c) =>
+    c.json(await platform.dataSets.get(c.var.ctx, c.req.param("ds"), c.req.param("id"))),
   );
   app.delete("/v1/projects/:id/mock", async (c) =>
     c.json({ stopped: await platform.stopMock(c.var.ctx, c.req.param("id")) }),
