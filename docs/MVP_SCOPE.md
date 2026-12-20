@@ -63,6 +63,44 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 - [x] Playwright UI test generation from plain-language intent (explore → case → code)
 - [x] Secret scanner (built in, Gitleaks-style rules) + OSV.dev dependency check → SARIF findings
 
+## 1b. Phase 2 milestones (overnight build, 2026-12-20)
+
+### M7 — Code change review and test selection ("Quality Brain")
+
+- [x] Unified-diff parser; rule checks on added/removed lines (removed auth/validation, injection, TLS off, XSS, weak crypto, money as float, skipped tests, destructive migrations, secrets, deps/config/API contract changes)
+- [x] Per-file risk map and overall risk; LLM review adds logic/business findings (FakeLLM offline)
+- [x] Select existing tests by touched resources (+ p0 on risky changes); suggest test types to add
+- [x] GitHub PR review (diff via API) with an upserted PR comment; API, MCP, CLI (`review-diff`), console pages; evidence
+
+### M8 — Accessibility checks
+
+- [ ] axe-core WCAG 2.2 AA scan of pages in a real browser; findings with rule, impact, selector, help; EAA mapping
+- [ ] a11y test cases runnable in runs; export as Playwright + axe
+
+### M9 — API performance checks
+
+- [ ] Built-in load runner (virtual users, duration, p50/p95/p99, error rate, thresholds); perf test cases in runs; k6 script export
+
+### M10 — Security checks of the running app (safe, passive-first)
+
+- [ ] Security headers, cookies, TLS redirects, CORS, error leakage, unauthenticated access to every operation, basic object-level access (IDOR) using two test users
+
+### M11 — Test data and mocks
+
+- [ ] Cross-field consistent synthetic data with rules, saved data sets, stateful mocks (POST then GET returns it), MCP tools
+
+### M12 — Accounts, roles, limits
+
+- [ ] Users with password (scrypt) sign-in for the console, roles (owner/admin/qa/viewer/agent), invites, per-org LLM cost cap enforced in the gateway
+
+### M13 — Background jobs and schedules
+
+- [ ] Postgres job queue (SKIP LOCKED) with a worker; async runs; scheduled (cron) runs per project; webhooks out
+
+### M14 — Website and deployment
+
+- [ ] Public landing page (Qualvane brand), Dockerfile, health checks, Vercel/containers deployment notes for qualvane.com + qualvane.ai
+
 ## 2. Explicit non-goals for phase 1
 
 Mobile/desktop drivers, performance and accessibility agents, DAST, production data subsetting, SSO, billing, self-hosted runner packaging, Temporal.

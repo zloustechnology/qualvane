@@ -42,3 +42,10 @@ Known gaps / next:
 - UI failure screenshots are captured by the runner but not stored yet (needs object storage).
 - Security findings don't open defects automatically yet; add an "open defect for critical findings" option.
 - Deploy: host the API + console (both qualvane.com and qualvane.ai to the same app); needs Postgres and an Anthropic key in the host's secrets.
+
+## 2026-12-20: M7 change review and test selection
+
+- `packages/agents/src/change-review.ts`: diff parser, rules, risk map, test selection, suggested test types, Markdown report; optional LLM pass for logic and business-risk findings.
+- `Platform.changes`: `review`, `reviewPullRequest` (GitHub connection; upserts one PR comment), `verify` (runs only the selected tests), stored in `change_reviews` with evidence.
+- Try it: `git diff origin/main... | qualvane review-diff <projectId> --markdown`, MCP `review_change` / `verify_change_review`, or paste a diff on the project page.
+- Gaps: no GitHub App webhook yet (call the API from CI); selection is keyword/resource based, not coverage based.

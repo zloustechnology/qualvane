@@ -147,6 +147,12 @@ export class TrackerSync {
     });
   }
 
+  async github(ctx: OrgContext, projectId: string): Promise<GitHubIssuesTracker> {
+    const t = (await this.trackers(ctx, projectId)).find((x) => x.tracker.system === "github");
+    if (!t) throw new ValidationError("no GitHub connection for this project");
+    return t.tracker as GitHubIssuesTracker;
+  }
+
   async jira(ctx: OrgContext, projectId: string): Promise<JiraTracker> {
     const t = (await this.trackers(ctx, projectId)).find((x) => x.tracker.system === "jira");
     if (!t) throw new ValidationError("no Jira connection for this project");

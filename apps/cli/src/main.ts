@@ -1,4 +1,5 @@
 #!/usr/bin/env -S npx tsx
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { BRAND, type TestCase } from "@qualvane/core";
 import { exportTests } from "@qualvane/runner";
@@ -209,6 +210,33 @@ program
           : `BROKEN at #${v.brokenAt.seq}: ${v.brokenAt.reason}`,
       ),
     );
+  });
+
+program
+  .command("review-diff <projectId>")
+  .description("review a code change: pipe `git diff` in, or pass --base to diff against a branch")
+  .option("--base <ref>", "diff HEAD against this ref (e.g. origin/main)")
+  .option("--title <title>", "change title", "Local change")
+  .option("--markdown", "print a Markdown report (for PR comments / CI summaries)")
+  .option("--fail-on <level>", "exit 1 when risk is at or above this level (high|medium|none)", "none")
+  .action(async (id: string, o: { base?: string; title: string; markdown?: boolean; failOn: string }) => {
+    const diff = o.base
+      ? execFileSync("git", ["diff", "--no-color", `${o.base}...HEAD`], {
+          encoding: "utf8",
+          maxBuffer: 50_000_000,
+        })
+      : readFileSync(0, "utf8");
+    const r = await api().call("POST", `/v1/projects/${id}/change-reviews`, { title: o.title, diff });
+    if (o.markdown) console.log(await api().call("GET", `/v1/change-reviews/${r.id}?format=markdown`));
+    else
+      out(r, () => {
+        console.log(`${r.riskLevel.toUpperCase()} risk (${r.risk}/100): ${r.summary}`);
+        for (const f of r.findings)
+          console.log(`  ${f.severity.padEnd(8)} ${f.file}${f.line ? `:${f.line}` : ""}  ${f.message}`);
+        if (r.selection.length) console.log(`Tests to run: ${r.selection.length} (review id ${r.id})`);
+      });
+    const levels = ["low", "medium", "high"];
+    if (o.failOn !== "none" && levels.indexOf(r.riskLevel) >= levels.indexOf(o.failOn)) process.exitCode = 1;
   });
 
 program

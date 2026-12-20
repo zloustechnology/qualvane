@@ -122,6 +122,7 @@ export function createConsole(platform: Platform): Hono<Env> {
       platform.trackers.list(ctx, p.id),
       platform.security.list(ctx, p.id, 1),
     ]);
+    const changes = await platform.changes.list(ctx, p.id, 10);
     const scan = scans[0];
     const drafts = cases.filter((x) => x.status === "draft");
     const approved = cases.filter((x) => x.status === "approved");
@@ -155,6 +156,18 @@ export function createConsole(platform: Platform): Hono<Env> {
           ${runs.map((r) => html`<tr><td><a href="/console/runs/${r.id}"><code>${r.id}</code></a></td><td>${statusBadge(r.status)}</td><td>${r.summary.passed}/${r.summary.total} passed</td><td>${r.trigger}</td><td class="muted">${r.startedAt.replace("T", " ").slice(0, 19)}</td></tr>`)}</table>`
             : ""
         }
+
+        <h2>Code changes</h2>
+        ${
+          changes.length
+            ? html`<table><tr><th>Risk</th><th>Change</th><th>Findings</th><th>Tests selected</th><th>Reviewed</th></tr>
+          ${changes.map((r) => html`<tr><td>${statusBadge(r.riskLevel === "high" ? "critical" : r.riskLevel === "medium" ? "medium" : "passed")} ${r.risk}</td><td><a href="/console/changes/${r.id}">${r.title}</a></td><td>${r.findings.length}</td><td>${r.selection.length}</td><td class="muted">${r.createdAt.replace("T", " ").slice(0, 16)}</td></tr>`)}</table>`
+            : ""
+        }
+        <form method="post" action="/console/projects/${p.id}/changes" class="card"><div class="eyebrow">Review a change</div>
+          <label>Title</label><input name="title" required placeholder="Add transfer fee">
+          <label>Diff (paste the output of <code>git diff</code>)</label><textarea name="diff" rows="5" required style="font-family:var(--mono, monospace)"></textarea>
+          <p><button>Review change</button></p></form>
 
         <h2>Requirements</h2>
         <table><tr><th>Score</th><th>Requirement</th><th>Source</th></tr>
@@ -301,6 +314,54 @@ export function createConsole(platform: Platform): Hono<Env> {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
   });
+  app.post("/projects/:id/changes", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.changes.review(c.var.ctx, c.req.param("id"), {
+      title: str(b.title),
+      diff: str(b.diff),
+    });
+    return c.redirect(`/console/changes/${r.id}`);
+  });
+  app.post("/changes/:id/verify", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.changes.verify(c.var.ctx, c.req.param("id"), { authHeader: opt(b.authHeader) });
+    if (r.report) return c.redirect(`/console/runs/${r.report.run.id}`);
+    return c.redirect(`/console/changes/${c.req.param("id")}?m=${encodeURIComponent(r.summary)}`);
+  });
+  app.get("/changes/:id", async (c) => {
+    const r = await platform.changes.get(c.var.ctx, c.req.param("id"));
+    return c.html(
+      page(
+        r.title,
+        html`<p class="eyebrow">Change review · <a href="/console/projects/${r.projectId}">project</a></p><h1>${r.title}</h1>
+        <div class="grid g4">
+          <div class="card"><div class="eyebrow">Risk</div><div class="stat">${r.risk}</div>${statusBadge(r.riskLevel === "high" ? "critical" : r.riskLevel === "medium" ? "medium" : "passed")}</div>
+          <div class="card"><div class="eyebrow">Findings</div><div class="stat">${r.findings.length}</div></div>
+          <div class="card"><div class="eyebrow">Tests to run</div><div class="stat">${r.selection.length}</div></div>
+          <div class="card"><div class="eyebrow">Tests to add</div><div class="stat">${r.suggestedTests.length}</div></div>
+        </div>
+        <p>${r.summary}</p>
+        <h2>Findings</h2>
+        <table><tr><th>Severity</th><th>Check</th><th>Where</th><th>Finding</th><th>Suggestion</th></tr>
+        ${r.findings.map((f) => html`<tr><td>${statusBadge(f.severity)}</td><td>${f.check}</td><td><code>${f.file}${f.line ? `:${f.line}` : ""}</code></td><td>${f.message}</td><td class="muted">${f.suggestion}</td></tr>`)}</table>
+        <h2>Files by risk</h2>
+        <table><tr><th>Risk</th><th>File</th><th>+/-</th><th>Why</th></tr>
+        ${r.files.map((f) => html`<tr><td>${f.risk}</td><td><code>${f.path}</code></td><td>+${f.added} / -${f.removed}</td><td class="muted">${f.reasons.join("; ")}</td></tr>`)}</table>
+        <h2>Tests to run</h2>
+        <table>${r.selection.map((s) => html`<tr><td>${s.title}</td><td class="muted">${s.reason}</td></tr>`)}</table>
+        ${
+          r.selection.length
+            ? html`<form method="post" action="/console/changes/${r.id}/verify" class="card"><label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."><p><button>Run the ${r.selection.length} selected tests</button></p></form>`
+            : ""
+        }
+        <h2>Tests to add</h2>
+        <table>${r.suggestedTests.map((s) => html`<tr><td><code>${s.type}</code></td><td>${s.reason}</td></tr>`)}</table>
+        <p class="muted">Model: ${r.model}</p>`,
+        c.req.query("m"),
+      ),
+    );
+  });
+
   app.get("/requirements/:id", async (c) => {
     const ctx = c.var.ctx;
     const r = await core.requirements.get(ctx, c.req.param("id"));

@@ -34,7 +34,7 @@ pnpm --filter @qualvane/mcp start # MCP server over stdio (local mode)
 - **Generated test code must run without our platform** (plain `node --test` / Playwright).
 - **Small, tested changes.** Add or update Vitest tests with every change. Prefer pure functions in services and keep I/O at the edges.
 - **No secrets in code, tests, fixtures or logs.** Config comes from env vars documented in `.env.example`.
-- **Brand name only in `packages/core/src/brand.ts`.** Branding is undecided; do not hardcode the product name elsewhere (package scope `@qualvane/*` is fine and will be renamed with a codemod).
+- **Brand name only in `packages/core/src/brand.ts`.** The name is Qualvane; still read it from `BRAND` in code so copy and colours stay in one place (package scope `@qualvane/*` is fine).
 - Commit messages: imperative, scoped, e.g. `core: add evidence hash chain`. Work on a branch and open a PR; do not push to `main` directly once the repo has CI.
 
 ## Layout

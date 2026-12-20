@@ -82,5 +82,19 @@ describe("console", () => {
 
     const ev = await (await get("/console/evidence")).text();
     expect(ev).toContain("Intact");
+
+    // Change review from a pasted diff, then run only the selected tests
+    const diff =
+      "diff --git a/src/transfers.ts b/src/transfers.ts\n--- a/src/transfers.ts\n+++ b/src/transfers.ts\n@@ -1,2 +1,1 @@\n-  if (amount <= 0) return bad();\n   book();\n";
+    const ch = await post(`/console/projects/${projectId}/changes`, { title: "Allow zero <b>", diff });
+    expect(ch.status).toBe(302);
+    const chPage = await (await get(ch.headers.get("location")!)).text();
+    expect(chPage).toContain("A money boundary check was removed.");
+    expect(chPage).toContain("Allow zero &lt;b&gt;");
+    expect(chPage).toContain("Run the");
+    const vr = await post(`${ch.headers.get("location")!}/verify`, { authHeader: `Bearer ${DEMO_TOKEN}` });
+    expect(vr.headers.get("location")).toMatch(/\/console\/runs\//);
+    const proj = await (await get(`/console/projects/${projectId}`)).text();
+    expect(proj).toContain("Code changes");
   });
 });

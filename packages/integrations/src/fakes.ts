@@ -28,6 +28,11 @@ export function createFakeTrackers() {
     { key: "PAY-2", summary: "Show transfer history", description: null },
   ];
   const requests: { method: string; url: string; auth: string | null }[] = [];
+  const pulls = new Map<
+    number,
+    { title: string; body: string; diff: string; comments: { id: number; body: string }[] }
+  >();
+  let commentSeq = 1000;
   let ghSeq = 0;
   let jiraSeq = 100;
 
@@ -56,6 +61,36 @@ export function createFakeTrackers() {
           labels: body.labels ?? [],
         });
         return json(201, { number: n, html_url: `https://github.com/acme/app/issues/${n}` });
+      }
+      if ((m = /\/pulls\/(\d+)$/.exec(p))) {
+        const pr = pulls.get(Number(m[1]));
+        if (!pr) return json(404, { message: "Not Found" });
+        if (headers.get("accept") === "application/vnd.github.diff")
+          return new Response(pr.diff, { status: 200 });
+        return json(200, {
+          title: pr.title,
+          body: pr.body,
+          html_url: `https://github.com/acme/app/pull/${m[1]}`,
+          head: { sha: "abc123" },
+        });
+      }
+      if ((m = /\/issues\/(\d+)\/comments$/.exec(p)) && pulls.has(Number(m[1]))) {
+        const pr = pulls.get(Number(m[1]))!;
+        if (method === "GET")
+          return json(
+            200,
+            pr.comments.map((c) => ({ ...c, html_url: `https://github.com/c/${c.id}` })),
+          );
+        const c = { id: ++commentSeq, body: body.body as string };
+        pr.comments.push(c);
+        return json(201, { html_url: `https://github.com/c/${c.id}` });
+      }
+      if ((m = /\/issues\/comments\/(\d+)$/.exec(p)) && method === "PATCH") {
+        for (const pr of pulls.values()) {
+          const c = pr.comments.find((x) => x.id === Number(m![1]));
+          if (c) c.body = body.body;
+        }
+        return json(200, { html_url: `https://github.com/c/${m[1]}` });
       }
       if ((m = /\/issues\/(\d+)\/comments$/.exec(p)) && method === "POST") {
         gh.get(Number(m[1]))!.comments.push(body.body);
@@ -118,5 +153,5 @@ export function createFakeTrackers() {
     }
     return json(404, { message: `fake: no route for ${method} ${url.href}` });
   };
-  return { fetch: f, gh, jira, requests };
+  return { fetch: f, gh, jira, pulls, requests };
 }
