@@ -1,6 +1,7 @@
 import type { Db } from "../db/index.js";
 import { DefectService } from "./defects.js";
 import { EvidenceService } from "./evidence.js";
+import { JobQueue } from "./jobs.js";
 import { OrgService } from "./orgs.js";
 import { ProjectService } from "./projects.js";
 import { RequirementService } from "./requirements.js";
@@ -10,6 +11,7 @@ import { UserService } from "./users.js";
 
 export * from "./defects.js";
 export * from "./evidence.js";
+export * from "./jobs.js";
 export * from "./orgs.js";
 export * from "./projects.js";
 export * from "./requirements.js";
@@ -27,6 +29,7 @@ export interface CoreServices {
   defects: DefectService;
   evidence: EvidenceService;
   users: UserService;
+  jobs: JobQueue;
 }
 
 export function createCoreServices(db: Db, opts: { evidenceSigningKey: string }): CoreServices {
@@ -41,5 +44,6 @@ export function createCoreServices(db: Db, opts: { evidenceSigningKey: string })
     runs: new RunService(db),
     defects: new DefectService(db, evidence),
     users: new UserService(db, evidence),
+    jobs: new JobQueue(db),
   };
 }

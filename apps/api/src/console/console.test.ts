@@ -97,4 +97,32 @@ describe("console", () => {
     const proj = await (await get(`/console/projects/${projectId}`)).text();
     expect(proj).toContain("Code changes");
   });
+
+  it("creates, runs and deletes a schedule and adds a webhook", async () => {
+    const created = await post("/console/projects", { name: "Scheduled", baseUrl: bank.url });
+    const projectPath = created.headers.get("location")!;
+    const projectId = projectPath.split("/").pop()!;
+    const res = await post(`/console/projects/${projectId}/schedules`, {
+      name: "Nightly",
+      cron: "0 2 * * *",
+    });
+    expect(decodeURIComponent(res.headers.get("location")!)).toContain("Next run");
+    const page = await (await get(projectPath)).text();
+    expect(page).toContain("Nightly");
+    const id = /\/console\/schedules\/(sch_[a-z0-9]+)\/run/.exec(page)![1]!;
+    expect((await post(`/console/schedules/${id}/run`)).status).toBe(302);
+    expect((await post(`/console/schedules/${id}/toggle`)).status).toBe(302);
+    expect(await (await get(projectPath)).text()).toContain("paused");
+    await post(`/console/schedules/${id}/delete`);
+    expect(await (await get(projectPath)).text()).not.toContain(`schedules/${id}`);
+    const body = new URLSearchParams([
+      ["url", "http://127.0.0.1:9/hook"],
+      ["events", "run.failed"],
+      ["events", "defect.created"],
+    ]);
+    const hook = await app.request("/console/team/webhooks", { method: "POST", headers: { cookie }, body });
+    const html = await hook.text();
+    expect(html).toContain("whsec_");
+    expect(html).toContain("run.failed, defect.created");
+  });
 });

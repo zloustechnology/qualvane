@@ -490,3 +490,75 @@ export const DataSetSpec = z.discriminatedUnion("kind", [
   }),
 ]);
 export type DataSetSpec = z.infer<typeof DataSetSpec>;
+
+// ---------- Jobs, schedules, webhooks ----------
+
+export const JobStatus = z.enum(["queued", "running", "done", "failed"]);
+export type JobStatus = z.infer<typeof JobStatus>;
+
+export const Job = z.object({
+  id: z.string(),
+  orgId: z.string(),
+  kind: z.string(),
+  payload: z.unknown(),
+  status: JobStatus,
+  attempts: z.number().int(),
+  maxAttempts: z.number().int(),
+  runAt: z.string(),
+  result: z.unknown(),
+  error: z.string().nullable(),
+  actor: z.string(),
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+export type Job = z.infer<typeof Job>;
+
+export const Schedule = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  name: z.string(),
+  cron: z.string(),
+  tag: z.string().nullable(),
+  targetUrl: z.string().nullable(),
+  hasAuth: z.boolean(),
+  enabled: z.boolean(),
+  nextRunAt: z.string(),
+  lastRunAt: z.string().nullable(),
+  lastJobId: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type Schedule = z.infer<typeof Schedule>;
+
+export const CreateScheduleInput = z.object({
+  name: z.string().min(1).max(120),
+  /** Five-field cron in UTC, e.g. "0 2 * * *" for 02:00 every day. */
+  cron: z.string().min(9),
+  tag: z.string().optional(),
+  targetUrl: z.string().url().optional(),
+  /** Authorization header for the app under test; stored encrypted. */
+  authHeader: z.string().optional(),
+});
+export type CreateScheduleInput = z.infer<typeof CreateScheduleInput>;
+
+export const WebhookEvent = z.enum(["run.completed", "run.failed", "defect.created", "security.scanned"]);
+export type WebhookEvent = z.infer<typeof WebhookEvent>;
+
+export const Webhook = z.object({
+  id: z.string(),
+  url: z.string().url(),
+  events: z.array(WebhookEvent),
+  enabled: z.boolean(),
+  createdAt: z.string(),
+});
+export type Webhook = z.infer<typeof Webhook>;
+
+export const WebhookDelivery = z.object({
+  id: z.string(),
+  webhookId: z.string(),
+  event: z.string(),
+  status: z.enum(["pending", "delivered", "failed"]),
+  responseCode: z.number().int().nullable(),
+  attempts: z.number().int(),
+  createdAt: z.string(),
+});
+export type WebhookDelivery = z.infer<typeof WebhookDelivery>;

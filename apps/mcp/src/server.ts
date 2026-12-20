@@ -617,5 +617,59 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
     () => safe(() => core.evidence.verify(ctx)),
   );
 
+  server.registerTool(
+    "queue_run",
+    {
+      description:
+        "Queue a test run in the background and return a job id at once. Use for long suites; poll get_job for the result.",
+      inputSchema: runArgs,
+    },
+    (a) =>
+      safe(async () => {
+        const job = await platform.enqueueRun(ctx, { ...a, trigger: "agent" });
+        return { jobId: job.id, status: job.status };
+      }),
+  );
+
+  server.registerTool(
+    "get_job",
+    {
+      description: "Status and result of a background job (queued run or webhook delivery).",
+      inputSchema: { jobId: z.string() },
+      annotations: ro,
+    },
+    (a) => safe(() => core.jobs.get(ctx, a.jobId)),
+  );
+
+  server.registerTool(
+    "create_schedule",
+    {
+      description:
+        'Run a project\'s approved tests on a timetable. cron is 5 fields in UTC, e.g. "0 2 * * *" nightly at 02:00, "*/30 * * * 1-5" every 30 minutes on weekdays.',
+      inputSchema: {
+        projectId: z.string(),
+        name: z.string(),
+        cron: z.string(),
+        tag: z.string().optional().describe("Only run cases with this tag"),
+        targetUrl: z.string().url().optional(),
+        authHeader: z
+          .string()
+          .optional()
+          .describe("Authorization header for the app under test; stored encrypted"),
+      },
+    },
+    ({ projectId, ...input }) => safe(() => platform.schedules.create(ctx, projectId, input)),
+  );
+
+  server.registerTool(
+    "list_schedules",
+    {
+      description: "Schedules of a project with their next run time.",
+      inputSchema: { projectId: z.string() },
+      annotations: ro,
+    },
+    (a) => safe(() => platform.schedules.list(ctx, a.projectId)),
+  );
+
   return server;
 }

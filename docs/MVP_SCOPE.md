@@ -95,7 +95,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M13 — Background jobs and schedules
 
-- [ ] Postgres job queue (SKIP LOCKED) with a worker; async runs; scheduled (cron) runs per project; webhooks out
+- [x] Postgres job queue (SKIP LOCKED) with a worker; async runs; scheduled (cron) runs per project; webhooks out
 
 ### M14 — Website and deployment
 

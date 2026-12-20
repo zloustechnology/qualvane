@@ -244,4 +244,66 @@ CREATE TABLE invites (
 ALTER TABLE orgs ADD COLUMN llm_budget_usd NUMERIC;
 `,
   },
+  {
+    id: "0007_jobs_schedules_webhooks",
+    sql: `
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  kind TEXT NOT NULL,
+  payload JSONB,
+  status TEXT NOT NULL DEFAULT 'queued',
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 3,
+  run_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  locked_at TIMESTAMPTZ,
+  locked_by TEXT,
+  result JSONB,
+  error TEXT,
+  actor TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+CREATE INDEX jobs_due ON jobs (status, run_at);
+CREATE INDEX jobs_org ON jobs (org_id, created_at DESC);
+CREATE TABLE schedules (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  name TEXT NOT NULL,
+  cron TEXT NOT NULL,
+  tag TEXT,
+  target_url TEXT,
+  auth_sealed TEXT,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  next_run_at TIMESTAMPTZ NOT NULL,
+  last_run_at TIMESTAMPTZ,
+  last_job_id TEXT,
+  created_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX schedules_due ON schedules (enabled, next_run_at);
+CREATE TABLE webhooks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  url TEXT NOT NULL,
+  events JSONB NOT NULL,
+  secret_sealed TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  webhook_id TEXT NOT NULL REFERENCES webhooks(id),
+  event TEXT NOT NULL,
+  status TEXT NOT NULL,
+  response_code INT,
+  attempts INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, created_at DESC);
+`,
+  },
 ];

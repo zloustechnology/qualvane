@@ -19,6 +19,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts"
+    "start": "tsx src/main.ts",
+    "worker": "tsx src/worker.ts"
   }
 }
