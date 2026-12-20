@@ -65,3 +65,10 @@ Known gaps / next:
 - `Platform.checkPerformance` from an existing API case (API, MCP `check_performance`, CLI `qualvane perf`, console form). Caps: 200 users, 600 s.
 - Demo bank: `bugs.slowAccounts` adds 250 ms to `GET /accounts`.
 - Gaps: single load generator process (fine to ~200 users); distributed load and browser-level (Web Vitals) perf come later.
+
+## 2026-12-20: M10 security checks of the running app
+
+- `packages/scanners/src/app-checks.ts`: safe checks only (no attack payloads, no fuzzing): security headers (nosniff, HSTS on HTTPS, CSP, framing, referrer policy), version disclosure, CORS reflecting any origin, cookie flags, stack traces in responses, one malformed request per body-taking operation, authentication on every operation that needs it, and object-level access (BOLA/IDOR) by having user B read objects user A listed.
+- `Platform.security.scanApp` stores results with the other security scans (same findings table, SARIF, "new since last"). API `POST /v1/projects/:id/app-security-checks`, MCP `check_app_security`, CLI `qualvane app-security`, console form.
+- Demo bank is now multi-user (`DEMO_TOKEN`, `DEMO_TOKEN_OTHER`), lists only the caller's accounts, and has `bugs.idor` and `bugs.leakyErrors`.
+- Gaps: findings don't open defects automatically yet; active DAST (ZAP) in an isolated sandbox is a later phase.

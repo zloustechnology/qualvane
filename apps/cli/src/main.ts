@@ -240,6 +240,29 @@ program
   });
 
 program
+  .command("app-security <projectId>")
+  .description(
+    "safe security checks of the running app (headers, CORS, auth on every operation, IDOR with two users)",
+  )
+  .option("--auth <header>", "Authorization header of test user A")
+  .option("--other-auth <header>", "Authorization header of test user B")
+  .option("--page <path...>", "HTML pages to check", ["/"])
+  .action(async (id: string, o: { auth?: string; otherAuth?: string; page: string[] }) => {
+    const s = await api().call("POST", `/v1/projects/${id}/app-security-checks`, {
+      pages: o.page,
+      ...(o.auth ? { authHeader: o.auth } : {}),
+      ...(o.otherAuth ? { otherAuthHeader: o.otherAuth } : {}),
+    });
+    out(s, () => {
+      if (!s.findings.length) console.log("No findings.");
+      for (const f of s.findings)
+        console.log(`${f.severity.toUpperCase().padEnd(8)} ${f.file}  ${f.title} [${f.detail}]`);
+    });
+    if (s.findings.some((f: { severity: string }) => f.severity === "critical" || f.severity === "high"))
+      process.exitCode = 1;
+  });
+
+program
   .command("perf <projectId> <testCaseId>")
   .description("load-test the flow of an API test case and save a draft performance test")
   .option("--users <n>", "virtual users", "10")

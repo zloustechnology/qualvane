@@ -8,6 +8,9 @@ import type { AddressInfo } from "node:net";
  */
 
 export const DEMO_TOKEN = "demo-token";
+/** A second customer (Omer Cohen), for access-control checks. */
+export const DEMO_TOKEN_OTHER = "demo-token-omer";
+const TOKENS: Record<string, string> = { [DEMO_TOKEN]: "Noa Levi", [DEMO_TOKEN_OTHER]: "Omer Cohen" };
 export const SEED_ACCOUNTS = [
   { id: "acc-1001", owner: "Noa Levi", iban: "DE89370400440532013000", currency: "EUR", balance: 2500 },
   { id: "acc-1002", owner: "Noa Levi", iban: "DE02120300000000202051", currency: "EUR", balance: 150 },
@@ -15,6 +18,10 @@ export const SEED_ACCOUNTS = [
 ];
 
 export interface DemoBankBugs {
+  /** GET /accounts/{id} returns any customer's account (broken object-level authorization, OWASP API1). */
+  idor?: boolean;
+  /** Malformed JSON returns a stack trace. */
+  leakyErrors?: boolean;
   /** GET /accounts takes ~250 ms extra per call (an N+1 query in a real app). */
   slowAccounts?: boolean;
   /** The web app's accounts page has accessibility barriers (image without alt text, unnamed button, low contrast). */
@@ -156,7 +163,8 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
     if (url.pathname === "/app" || url.pathname.startsWith("/app/"))
       return webApp(req, res, url, accounts, bugs);
     if (url.pathname === "/openapi.json") return send(200, demoBankOpenApi);
-    if (req.headers.authorization !== `Bearer ${DEMO_TOKEN}`) return send(401, { error: "unauthorized" });
+    const owner = TOKENS[(req.headers.authorization ?? "").replace(/^Bearer /, "")];
+    if (!owner) return send(401, { error: "unauthorized" });
 
     const view = (a: (typeof SEED_ACCOUNTS)[number]) => {
       const { currency, ...rest } = a;
@@ -165,12 +173,14 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
 
     if (req.method === "GET" && url.pathname === "/accounts") {
       if (bugs.slowAccounts) await new Promise((r) => setTimeout(r, 250));
-      return send(200, [...accounts.values()].map(view));
+      return send(200, [...accounts.values()].filter((a) => a.owner === owner).map(view));
     }
     const accM = /^\/accounts\/([^/]+)$/.exec(url.pathname);
     if (req.method === "GET" && accM) {
       const a = accounts.get(decodeURIComponent(accM[1]!));
-      return a ? send(200, view(a)) : send(404, { error: "account not found" });
+      return a && (a.owner === owner || bugs.idor)
+        ? send(200, view(a))
+        : send(404, { error: "account not found" });
     }
     if (req.method === "POST" && url.pathname === "/transfers") {
       const chunks: Buffer[] = [];
@@ -178,7 +188,8 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
       let b: Record<string, unknown>;
       try {
         b = JSON.parse(Buffer.concat(chunks).toString() || "{}");
-      } catch {
+      } catch (e) {
+        if (bugs.leakyErrors) return send(500, { error: String((e as Error).stack) });
         return send(400, { error: "invalid JSON" });
       }
       for (const f of ["fromAccountId", "toAccountId", "amount", "currency"]) {
@@ -190,7 +201,7 @@ export async function startDemoBank(opts: { port?: number; bugs?: DemoBankBugs }
       if (amount > 10000) return send(400, { error: "amount above per-transfer limit" });
       const from = accounts.get(String(b.fromAccountId));
       const to = accounts.get(String(b.toAccountId));
-      if (!from || !to) return send(400, { error: "unknown account" });
+      if (!from || !to || from.owner !== owner) return send(400, { error: "unknown account" });
       if (from.currency !== b.currency || to.currency !== b.currency)
         return send(400, { error: "currency mismatch" });
       if (from.balance < amount) return send(422, { error: "insufficient funds" });

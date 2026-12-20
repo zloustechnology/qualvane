@@ -83,7 +83,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M10 — Security checks of the running app (safe, passive-first)
 
-- [ ] Security headers, cookies, TLS redirects, CORS, error leakage, unauthenticated access to every operation, basic object-level access (IDOR) using two test users
+- [x] Security headers, cookies, TLS redirects, CORS, error leakage, unauthenticated access to every operation, basic object-level access (IDOR) using two test users
 
 ### M11 — Test data and mocks
 
