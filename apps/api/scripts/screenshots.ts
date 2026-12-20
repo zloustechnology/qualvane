@@ -34,7 +34,10 @@ llm.on(UI_EXPLORE_PURPOSE, () => {
 const platform = await Platform.create({ evidenceSigningKey: "screens", llm });
 const org = await platform.core.orgs.createOrg("Acme Bank");
 const ctx: OrgContext = { orgId: org.id, actor: "user:founder", scopes: ["admin"] };
-const key = await platform.core.orgs.createApiKey(org.id, "screens", ["admin"]);
+// Screenshot-only account in a throwaway in-memory database.
+const login = { email: "dana@acme.test", password: "screenshots-only-pass" };
+await platform.core.users.create(ctx, { ...login, name: "Dana Mizrahi", role: "owner" });
+await platform.core.users.createInvite(ctx, { email: "omer@acme.test", role: "qa" });
 const bank = await startDemoBank({ bugs: { negativeTransfer: true } });
 
 const project = await platform.createProject(ctx, {
@@ -78,7 +81,8 @@ const shot = async (path: string, name: string, full = true) => {
   console.log(`${name}.png`);
 };
 await shot("/console/login", "01-login", false);
-await page.fill("input[name=key]", key.key);
+await page.fill("input[name=email]", login.email);
+await page.fill("input[name=password]", login.password);
 await page.click("button");
 await page.waitForURL(/\/console\/?$/);
 await shot("/console", "02-projects", false);
@@ -88,6 +92,8 @@ await shot(`/console/runs/${report.run.id}`, "05-run");
 await shot("/console/defects", "06-defect-board", false);
 if (report.defects[0]) await shot(`/console/defects/${report.defects[0].defect.id}`, "07-defect");
 await shot("/console/evidence", "08-evidence");
+await shot("/console/team", "09-team");
+await shot("/", "00-landing");
 
 await browser.close();
 server.close();

@@ -99,3 +99,13 @@ Known gaps / next:
 - API: `POST /v1/projects/:id/runs?async=true` (202 + job), `/v1/jobs`, schedules CRUD + run now, webhooks CRUD + deliveries. MCP: `queue_run`, `get_job`, `create_schedule`, `list_schedules`. Console: Schedules section on the project page, Webhooks on the Team page.
 - Try it: create a schedule with cron `*/5 * * * *` in the console and watch Runs fill in.
 - Gaps: no per-schedule notification routing (use webhooks); missed slots while no worker runs are skipped, not replayed.
+
+## 2026-12-20: M14 public site and deployment
+
+- Public landing page at `/` (`apps/api/src/site.ts`), same on every domain, canonical link to `PUBLIC_URL`, early-access mail button only when `QUALVANE_CONTACT_EMAIL` is set, `robots.txt`.
+- Security headers on every response (CSP with no scripts, HSTS, nosniff, frame protection, referrer policy). Console cookies are `Secure` behind a TLS-terminating proxy (`x-forwarded-proto`).
+- `/ready` readiness check (database), `/health` liveness. Graceful shutdown on SIGTERM.
+- `Dockerfile` (Node 22, Chromium for UI tests, runs as `node`, `HEALTHCHECK`), `.dockerignore`, CI job that builds the image and smoke-tests it.
+- Verified locally: image builds (without Chromium, Debian mirrors are blocked in this sandbox), starts, `/ready` ok, setup with token works, shutdown in 0.1 s.
+- `docs/DEPLOYMENT.md`: env vars, hosting options (container + managed Postgres recommended; all-Vercel later), DNS for both domains, go-live checklist.
+- Gaps: not deployed yet (needs a hosting choice, a Postgres database and production secrets).

@@ -52,7 +52,8 @@ function keepCookie(c: Context, value: string, maxAgeSec?: number): void {
     httpOnly: true,
     sameSite: "Strict",
     path: "/console",
-    secure: c.req.url.startsWith("https"),
+    // Behind a TLS-terminating load balancer the request URL is http; trust its forwarded protocol.
+    secure: c.req.url.startsWith("https") || c.req.header("x-forwarded-proto") === "https",
     ...(maxAgeSec ? { maxAge: maxAgeSec } : {}),
   });
 }

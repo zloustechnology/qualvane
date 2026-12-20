@@ -99,7 +99,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 ### M14 — Website and deployment
 
-- [ ] Public landing page (Qualvane brand), Dockerfile, health checks, Vercel/containers deployment notes for qualvane.com + qualvane.ai
+- [x] Public landing page (Qualvane brand), Dockerfile, health checks, Vercel/containers deployment notes for qualvane.com + qualvane.ai
 
 ## 2. Explicit non-goals for phase 1
 
