@@ -1,4 +1,4 @@
-import type { Defect, DefectStatus } from "@vlayer/core";
+import type { Defect, DefectStatus } from "@qualvane/core";
 
 export type Fetch = typeof fetch;
 

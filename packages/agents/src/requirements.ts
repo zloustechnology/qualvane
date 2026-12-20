@@ -6,7 +6,7 @@ import {
   type RequirementCheck,
   RequirementReviewOutput,
   type Severity,
-} from "@vlayer/core";
+} from "@qualvane/core";
 
 export const REQUIREMENT_REVIEW_PURPOSE = "requirement_review";
 

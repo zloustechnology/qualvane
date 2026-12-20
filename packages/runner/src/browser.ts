@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { UiStep } from "@vlayer/core";
+import type { UiStep } from "@qualvane/core";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 
 /** Finds a Chrome/Chromium binary: CHROME_PATH, then common install locations. */

@@ -1,5 +1,5 @@
 {
-  "name": "@vlayer/mcp",
+  "name": "@qualvane/mcp",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,18 +7,18 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@vlayer/core": "workspace:*",
-    "@vlayer/agents": "workspace:*",
-    "@vlayer/mock": "workspace:*",
-    "@vlayer/runner": "workspace:*",
+    "@qualvane/core": "workspace:*",
+    "@qualvane/agents": "workspace:*",
+    "@qualvane/mock": "workspace:*",
+    "@qualvane/runner": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7",
-    "@vlayer/platform": "workspace:*"
+    "@qualvane/platform": "workspace:*"
   },
   "scripts": {
     "start": "tsx src/main.ts"
   },
   "devDependencies": {
-    "@vlayer/demo-bank": "workspace:*"
+    "@qualvane/demo-bank": "workspace:*"
   }
 }

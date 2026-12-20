@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type JsonSchema, validateSchema } from "@vlayer/core";
+import { type JsonSchema, validateSchema } from "@qualvane/core";
 import { listOperations, type OpenApiDoc, type Operation, pathMatcher, successCode } from "./openapi.js";
 import { rng, seedFrom, synth } from "./synth.js";
 

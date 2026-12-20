@@ -9,7 +9,7 @@ import {
   type StepLog,
   sha256,
   validateSchema,
-} from "@vlayer/core";
+} from "@qualvane/core";
 
 export interface ExecuteOptions {
   baseUrl: string;

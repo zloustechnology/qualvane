@@ -6,7 +6,7 @@ import {
   type TestCase,
   type TriageCategory,
   TriageCategory as TriageCategorySchema,
-} from "@vlayer/core";
+} from "@qualvane/core";
 import { z } from "zod";
 
 export interface TriageInput {

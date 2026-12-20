@@ -8,7 +8,7 @@ import {
   triageFailure,
   uiCaseFrom,
   writeDefectReport,
-} from "@vlayer/agents";
+} from "@qualvane/agents";
 import {
   type CoreServices,
   createCoreServices,
@@ -27,8 +27,8 @@ import {
   SecretBox,
   type TestCase,
   ValidationError,
-} from "@vlayer/core";
-import type { Fetch } from "@vlayer/integrations";
+} from "@qualvane/core";
+import type { Fetch } from "@qualvane/integrations";
 import {
   generateTestData,
   listOperations,
@@ -37,8 +37,8 @@ import {
   parseOpenApi,
   startMockServer,
   type TestDataRequest,
-} from "@vlayer/mock";
-import type { Browser } from "@vlayer/runner";
+} from "@qualvane/mock";
+import type { Browser } from "@qualvane/runner";
 import {
   executeApiTest,
   executeUiTest,
@@ -47,7 +47,7 @@ import {
   launchBrowser,
   performStep,
   snapshot,
-} from "@vlayer/runner";
+} from "@qualvane/runner";
 import { TrackerSync } from "./trackers.js";
 
 export interface PlatformConfig {

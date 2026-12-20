@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRAND, type TestCase } from "@vlayer/core";
+import { BRAND, type TestCase } from "@qualvane/core";
 
 /**
  * Turns approved API test cases into plain JavaScript test files that run with `node --test`,
@@ -153,7 +153,7 @@ export function exportTests(cases: TestCase[], outDir: string): string[] {
 // UI tests -> Playwright Test specs (@playwright/test), runnable with `npx playwright test`.
 // ---------------------------------------------------------------------------
 
-function locatorCode(s: import("@vlayer/core").UiStep): string {
+function locatorCode(s: import("@qualvane/core").UiStep): string {
   if (s.role)
     return `page.getByRole(${JSON.stringify(s.role)}${s.name ? `, { name: ${JSON.stringify(s.name)} }` : ""}).first()`;
   if (s.label) return `page.getByLabel(${JSON.stringify(s.label)}).first()`;

@@ -1,5 +1,5 @@
 {
-  "name": "@vlayer/runner",
+  "name": "@qualvane/runner",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@vlayer/core": "workspace:*",
+    "@qualvane/core": "workspace:*",
     "playwright-core": "^1.66.1"
   }
 }

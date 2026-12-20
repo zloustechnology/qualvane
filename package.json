@@ -1,5 +1,5 @@
 {
-  "name": "vlayer",
+  "name": "qualvane",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -23,12 +23,12 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@vlayer/agents": "workspace:*",
-    "@vlayer/api": "workspace:*",
-    "@vlayer/core": "workspace:*",
-    "@vlayer/demo-bank": "workspace:*",
-    "@vlayer/mock": "workspace:*",
-    "@vlayer/runner": "workspace:*",
-    "@vlayer/platform": "workspace:*"
+    "@qualvane/agents": "workspace:*",
+    "@qualvane/api": "workspace:*",
+    "@qualvane/core": "workspace:*",
+    "@qualvane/demo-bank": "workspace:*",
+    "@qualvane/mock": "workspace:*",
+    "@qualvane/runner": "workspace:*",
+    "@qualvane/platform": "workspace:*"
   }
 }

@@ -1,8 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
-import { createOfflineLLM } from "@vlayer/agents";
-import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@vlayer/demo-bank";
-import { Platform } from "@vlayer/platform";
+import { createOfflineLLM } from "@qualvane/agents";
+import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@qualvane/demo-bank";
+import { Platform } from "@qualvane/platform";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, openApiDocument } from "./app.js";
 import { bootstrapIfEmpty } from "./config.js";

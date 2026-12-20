@@ -1,4 +1,4 @@
-import { FakeLLM, type Requirement } from "@vlayer/core";
+import { FakeLLM, type Requirement } from "@qualvane/core";
 import { heuristicReview, REQUIREMENT_REVIEW_PURPOSE } from "./requirements.js";
 
 /**

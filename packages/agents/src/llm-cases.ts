@@ -4,8 +4,8 @@ import {
   type GherkinScenario,
   type ModelGateway,
   type NewTestCase,
-} from "@vlayer/core";
-import type { Operation } from "@vlayer/mock";
+} from "@qualvane/core";
+import type { Operation } from "@qualvane/mock";
 import { z } from "zod";
 
 export const CASE_DESIGN_PURPOSE = "api_case_design";

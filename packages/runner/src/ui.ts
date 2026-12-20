@@ -1,4 +1,4 @@
-import { mask, type ResultStatus, type StepLog, sha256, type UiTestDefinition } from "@vlayer/core";
+import { mask, type ResultStatus, type StepLog, sha256, type UiTestDefinition } from "@qualvane/core";
 import type { Browser } from "playwright-core";
 import { describeStep, launchBrowser, performStep } from "./browser.js";
 import type { ExecuteResult } from "./execute.js";

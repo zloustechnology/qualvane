@@ -1,5 +1,5 @@
 {
-  "name": "@vlayer/cli",
+  "name": "@qualvane/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,11 +8,11 @@
   },
   "dependencies": {
     "commander": "^15.1.0",
-    "@vlayer/runner": "workspace:*",
-    "@vlayer/core": "workspace:*"
+    "@qualvane/runner": "workspace:*",
+    "@qualvane/core": "workspace:*"
   },
   "bin": {
-    "vlayer": "./src/main.ts"
+    "qualvane": "./src/main.ts"
   },
   "scripts": {
     "start": "tsx src/main.ts"

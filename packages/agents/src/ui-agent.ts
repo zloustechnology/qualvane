@@ -1,4 +1,10 @@
-import { dataBlock, type ModelGateway, type NewTestCase, UiStep, type UiTestDefinition } from "@vlayer/core";
+import {
+  dataBlock,
+  type ModelGateway,
+  type NewTestCase,
+  UiStep,
+  type UiTestDefinition,
+} from "@qualvane/core";
 import { z } from "zod";
 
 export const UI_EXPLORE_PURPOSE = "ui_test_explore";

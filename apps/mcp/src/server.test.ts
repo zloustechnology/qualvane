@@ -1,8 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createOfflineLLM } from "@vlayer/agents";
-import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@vlayer/demo-bank";
-import { Platform } from "@vlayer/platform";
+import { createOfflineLLM } from "@qualvane/agents";
+import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@qualvane/demo-bank";
+import { Platform } from "@qualvane/platform";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createMcpServer } from "./server.js";
 

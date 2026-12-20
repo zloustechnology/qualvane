@@ -1,4 +1,4 @@
-import type { JsonSchema } from "@vlayer/core";
+import type { JsonSchema } from "@qualvane/core";
 import { parse as parseYaml } from "yaml";
 
 export type OpenApiDoc = {

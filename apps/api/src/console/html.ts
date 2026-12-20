@@ -1,4 +1,4 @@
-import { BRAND } from "@vlayer/core";
+import { BRAND } from "@qualvane/core";
 
 /** Escapes text for HTML. Every dynamic value in the console goes through this (or raw() for trusted markup). */
 export function esc(v: unknown): string {

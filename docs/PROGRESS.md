@@ -14,7 +14,7 @@ What works:
 - **Mock + data**: any OpenAPI spec served as a deterministic mock (auth, request validation, per-operation overrides, latency). Synthetic finance data (customer, account, transaction, loan, policy) with checksum-valid fake IBANs, seeds and overrides.
 - **Runner**: HTTP executor with templating/captures, masked request/response logs, failure signatures. Code export to plain `node --test` files (verified to run green on their own).
 - **Triage + defects**: rules first (flaky on retry pass, environment on connection/5xx gateway/auth errors, contract drift, accepted-invalid-input = product defect), LLM only when rules are unsure. Built-in tracker with lifecycle rules, duplicate grouping by signature, comments, external links, severity from business impact. `verify_defect` reruns linked cases and closes or reopens.
-- **Interfaces**: REST API (Hono), MCP server (20 tools, stdio, local mode), CLI (`vlayer`), demo script, CI workflow. The platform tests its own API in CI (self-test).
+- **Interfaces**: REST API (Hono), MCP server (20 tools, stdio, local mode), CLI (`qualvane`), demo script, CI workflow. The platform tests its own API in CI (self-test).
 
 Known gaps / next:
 

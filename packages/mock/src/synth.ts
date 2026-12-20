@@ -1,4 +1,4 @@
-import type { JsonSchema } from "@vlayer/core";
+import type { JsonSchema } from "@qualvane/core";
 
 /** Small seeded PRNG (mulberry32). Same seed, same data. */
 export function rng(seed: number): () => number {

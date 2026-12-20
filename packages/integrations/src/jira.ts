@@ -1,4 +1,4 @@
-import type { Defect, DefectStatus } from "@vlayer/core";
+import type { Defect, DefectStatus } from "@qualvane/core";
 import {
   defectMarkdown,
   type ExternalIssueRef,

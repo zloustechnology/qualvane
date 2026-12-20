@@ -3,9 +3,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { createOfflineLLM } from "@vlayer/agents";
-import type { OrgContext } from "@vlayer/core";
-import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@vlayer/demo-bank";
+import { createOfflineLLM } from "@qualvane/agents";
+import type { OrgContext } from "@qualvane/core";
+import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@qualvane/demo-bank";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Platform } from "./platform.js";
 
@@ -83,7 +83,7 @@ describe("phase-1 acceptance flow", () => {
     expect(green.run.status).toBe("passed");
 
     // Exported tests run on their own with node --test
-    const out = mkdtempSync(join(tmpdir(), "vlayer-export-"));
+    const out = mkdtempSync(join(tmpdir(), "qualvane-export-"));
     const files = await platform.exportTests(ctx, project.id, out);
     expect(files.length).toBe(cases.length + 1);
     const { stdout } = await promisify(execFile)(
@@ -139,7 +139,7 @@ describe("phase-1 acceptance flow", () => {
 
 describe("tracker sync", () => {
   it("files defects in GitHub and Jira, pulls developer closure, verifies and closes everywhere", async () => {
-    const { createFakeTrackers } = await import("@vlayer/integrations");
+    const { createFakeTrackers } = await import("@qualvane/integrations");
     const fake = createFakeTrackers();
     const p2 = await Platform.create({
       evidenceSigningKey: "k",

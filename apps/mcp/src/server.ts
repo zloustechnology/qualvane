@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { BRAND, DefectStatus, type OrgContext, Severity } from "@vlayer/core";
-import type { Platform, RunReport } from "@vlayer/platform";
+import { BRAND, DefectStatus, type OrgContext, Severity } from "@qualvane/core";
+import type { Platform, RunReport } from "@qualvane/platform";
 import { z } from "zod";
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };

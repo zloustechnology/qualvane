@@ -22,7 +22,7 @@ A cloud control plane (API, MCP server, CLI, console, workers) plus a runner tha
                 └────┬───────────────┬──────────────┬────┘
                      │               │              │
                Postgres         object store     workers ──► runner
-           (Drizzle; PGlite      (local disk in    (agents,    (Playwright /
+           (raw SQL; PGlite     (local disk in    (agents,    (Playwright /
             in dev & tests)       MVP, S3 later)    triage)     node tests)
 ```
 
@@ -34,8 +34,8 @@ The MCP server and CLI are thin clients. The MCP server can run in two modes: **
 apps/
   api/        Hono REST API (+ OpenAPI JSON at /openapi.json)
   mcp/        MCP server (stdio + streamable HTTP)
-  cli/        `vlayer` CLI
-  console/    Web console (phase 1b; Next.js)
+  cli/        `qualvane` CLI
+  console/    (inside apps/api) server-rendered web console on Hono at /console
 packages/
   core/       Domain types (zod), DB schema + migrations, services, model gateway, evidence, job queue
   agents/     LLM-backed agents: requirements reviewer, case designer, API test generator, triage
@@ -55,7 +55,7 @@ docs/
 | Package manager | pnpm workspaces                                                                                                                                                           | Fast, strict                                                                                       |
 | HTTP            | Hono + @hono/node-server                                                                                                                                                  | Small, typed, runs anywhere (Node, Vercel, containers)                                             |
 | Validation      | zod schemas in `packages/core/src/domain` are the single source of truth for API, MCP tool inputs and LLM structured outputs                                              |
-| DB              | Postgres via Drizzle ORM; PGlite (in-process Postgres) for local dev and tests                                                                                            | Real SQL semantics with zero setup; same migrations in prod                                        |
+| DB              | Postgres via raw SQL behind a small Db interface (append-only migrations); PGlite (in-process Postgres) for local dev and tests                                           | Real SQL semantics with zero setup; same migrations in prod                                        |
 | Jobs            | Postgres-backed queue (`jobs` table, `FOR UPDATE SKIP LOCKED`)                                                                                                            | No extra infra in MVP. Move to Temporal when runs need durable multi-step orchestration (phase 2)  |
 | LLM             | Anthropic SDK behind `ModelGateway` interface; default model `claude-opus-5-5`; structured outputs with zod                                                               | One place to swap providers (Bedrock, Azure, customer-hosted) and to log cost. `FakeLLM` for tests |
 | Generated tests | Plain TypeScript using Node's built-in test runner + fetch for API tests; Playwright for UI                                                                               | Customer can run them without us                                                                   |

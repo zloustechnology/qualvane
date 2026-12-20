@@ -1,4 +1,4 @@
-import type { ApiStep, JsonSchema, NewTestCase } from "@vlayer/core";
+import type { ApiStep, JsonSchema, NewTestCase } from "@qualvane/core";
 import {
   listOperations,
   type OpenApiDoc,
@@ -7,7 +7,7 @@ import {
   seedFrom,
   successCode,
   synth,
-} from "@vlayer/mock";
+} from "@qualvane/mock";
 
 /**
  * Deterministic test-case designer: derives API regression cases from an OpenAPI document.

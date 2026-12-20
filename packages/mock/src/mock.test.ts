@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { validateSchema } from "@vlayer/core";
+import { validateSchema } from "@qualvane/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listOperations, parseOpenApi } from "./openapi.js";
 import { type MockServer, startMockServer } from "./server.js";

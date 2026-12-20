@@ -11,7 +11,7 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 ### M0 — Foundation
 
 - [x] Monorepo (pnpm, TypeScript strict, Vitest, Biome), CI workflow
-- [x] `packages/core`: zod domain schemas, Drizzle schema + migrations, PGlite/Postgres DB factory, OrgContext, API keys
+- [x] `packages/core`: zod domain schemas, SQL migrations, PGlite/Postgres DB factory, OrgContext, API keys
 - [x] Model gateway with `AnthropicLLM` and `FakeLLM`, cost/usage logging
 - [x] Evidence store (hash chain + HMAC) with `verifyChain()`
 - [x] `mask()` for PII/secrets
@@ -52,15 +52,15 @@ Each milestone ends with green `pnpm check` (typecheck + lint + tests) and a sho
 
 - [x] `examples/demo-bank`: tiny banking API (accounts, transfers) with an OpenAPI spec and a seeded bug toggle
 - [x] `pnpm demo` script: full flow in §3, printing a summary
-- [x] CLI `vlayer` covering the same flow against the API
+- [x] CLI `qualvane` covering the same flow against the API
 - [x] Platform self-test: the API's own OpenAPI spec is imported and tested by the platform in CI
 
 ### M6 — Integrations and console (phase 1b, after M5)
 
-- [ ] GitHub Issues two-way defect sync
-- [ ] Jira Cloud: import stories, post review as comment, two-way defect sync
-- [ ] Web console (Next.js): projects, requirements with scores, case review queue, runs, defects board, evidence
-- [ ] Playwright UI test generation from plain-language intent (explore → case → code)
+- [x] GitHub Issues two-way defect sync
+- [x] Jira Cloud: import stories, post review as comment, two-way defect sync
+- [x] Web console (server-rendered on Hono, Qualvane brand): projects, requirements with scores, case review queue, runs, defects board, evidence
+- [x] Playwright UI test generation from plain-language intent (explore → case → code)
 - [ ] Gitleaks + OSV-Scanner wrappers → SARIF findings
 
 ## 2. Explicit non-goals for phase 1

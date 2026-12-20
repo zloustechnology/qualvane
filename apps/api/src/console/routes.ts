@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { BRAND, DEFECT_TRANSITIONS, type DefectStatus, type OrgContext, type TestCase } from "@vlayer/core";
-import type { Platform } from "@vlayer/platform";
+import { BRAND, DEFECT_TRANSITIONS, type DefectStatus, type OrgContext, type TestCase } from "@qualvane/core";
+import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";

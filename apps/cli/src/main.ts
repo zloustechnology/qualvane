@@ -1,19 +1,19 @@
 #!/usr/bin/env -S npx tsx
 import { readFileSync } from "node:fs";
-import { BRAND, type TestCase } from "@vlayer/core";
-import { exportTests } from "@vlayer/runner";
+import { BRAND, type TestCase } from "@qualvane/core";
+import { exportTests } from "@qualvane/runner";
 import { Command } from "commander";
 import { ApiClient } from "./client.js";
 
 const program = new Command(BRAND.cliName).description(`${BRAND.name}: ${BRAND.tagline}`);
 program
-  .option("--url <url>", "API URL", process.env.VLAYER_URL ?? "http://localhost:4000")
-  .option("--key <key>", "API key (or VLAYER_API_KEY)", process.env.VLAYER_API_KEY)
+  .option("--url <url>", "API URL", process.env.QUALVANE_URL ?? "http://localhost:4000")
+  .option("--key <key>", "API key (or QUALVANE_API_KEY)", process.env.QUALVANE_API_KEY)
   .option("--json", "print raw JSON");
 
 const api = () => {
   const o = program.opts<{ url: string; key?: string }>();
-  if (!o.key) throw new Error("Set VLAYER_API_KEY or pass --key");
+  if (!o.key) throw new Error("Set QUALVANE_API_KEY or pass --key");
   return new ApiClient(o.url, o.key);
 };
 const out = (v: unknown, pretty?: () => void) => {

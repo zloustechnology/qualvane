@@ -8,25 +8,25 @@ importers:
 
   .:
     dependencies:
-      '@vlayer/agents':
+      '@qualvane/agents':
         specifier: workspace:*
         version: link:packages/agents
-      '@vlayer/api':
+      '@qualvane/api':
         specifier: workspace:*
         version: link:apps/api
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:packages/core
-      '@vlayer/demo-bank':
+      '@qualvane/demo-bank':
         specifier: workspace:*
         version: link:examples/demo-bank
-      '@vlayer/mock':
+      '@qualvane/mock':
         specifier: workspace:*
         version: link:packages/mock
-      '@vlayer/platform':
+      '@qualvane/platform':
         specifier: workspace:*
         version: link:packages/platform
-      '@vlayer/runner':
+      '@qualvane/runner':
         specifier: workspace:*
         version: link:packages/runner
     devDependencies:
@@ -54,22 +54,22 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.3)
-      '@vlayer/agents':
+      '@qualvane/agents':
         specifier: workspace:*
         version: link:../../packages/agents
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@vlayer/demo-bank':
+      '@qualvane/demo-bank':
         specifier: workspace:*
         version: link:../../examples/demo-bank
-      '@vlayer/mock':
+      '@qualvane/mock':
         specifier: workspace:*
         version: link:../../packages/mock
-      '@vlayer/platform':
+      '@qualvane/platform':
         specifier: workspace:*
         version: link:../../packages/platform
-      '@vlayer/runner':
+      '@qualvane/runner':
         specifier: workspace:*
         version: link:../../packages/runner
       hono:
@@ -81,10 +81,10 @@ importers:
 
   apps/cli:
     dependencies:
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@vlayer/runner':
+      '@qualvane/runner':
         specifier: workspace:*
         version: link:../../packages/runner
       commander:
@@ -96,26 +96,26 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.3
         version: 1.32.3(zod@4.6.7)
-      '@vlayer/agents':
+      '@qualvane/agents':
         specifier: workspace:*
         version: link:../../packages/agents
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@vlayer/mock':
+      '@qualvane/mock':
         specifier: workspace:*
         version: link:../../packages/mock
-      '@vlayer/platform':
+      '@qualvane/platform':
         specifier: workspace:*
         version: link:../../packages/platform
-      '@vlayer/runner':
+      '@qualvane/runner':
         specifier: workspace:*
         version: link:../../packages/runner
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@vlayer/demo-bank':
+      '@qualvane/demo-bank':
         specifier: workspace:*
         version: link:../../examples/demo-bank
 
@@ -123,10 +123,10 @@ importers:
 
   packages/agents:
     dependencies:
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../core
-      '@vlayer/mock':
+      '@qualvane/mock':
         specifier: workspace:*
         version: link:../mock
       zod:
@@ -150,7 +150,7 @@ importers:
 
   packages/integrations:
     dependencies:
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -159,7 +159,7 @@ importers:
 
   packages/mock:
     dependencies:
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../core
       yaml:
@@ -171,32 +171,32 @@ importers:
 
   packages/platform:
     dependencies:
-      '@vlayer/agents':
+      '@qualvane/agents':
         specifier: workspace:*
         version: link:../agents
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../core
-      '@vlayer/integrations':
+      '@qualvane/integrations':
         specifier: workspace:*
         version: link:../integrations
-      '@vlayer/mock':
+      '@qualvane/mock':
         specifier: workspace:*
         version: link:../mock
-      '@vlayer/runner':
+      '@qualvane/runner':
         specifier: workspace:*
         version: link:../runner
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@vlayer/demo-bank':
+      '@qualvane/demo-bank':
         specifier: workspace:*
         version: link:../../examples/demo-bank
 
   packages/runner:
     dependencies:
-      '@vlayer/core':
+      '@qualvane/core':
         specifier: workspace:*
         version: link:../core
       playwright-core:

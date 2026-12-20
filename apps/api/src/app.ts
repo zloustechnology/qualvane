@@ -7,8 +7,8 @@ import {
   type OrgContext,
   Severity,
   ValidationError,
-} from "@vlayer/core";
-import type { Platform } from "@vlayer/platform";
+} from "@qualvane/core";
+import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
 import { z } from "zod";
 import { createConsole } from "./console/routes.js";

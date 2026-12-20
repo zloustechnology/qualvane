@@ -1,6 +1,6 @@
 # Guide for coding agents
 
-You are building **Vlayer** (placeholder name), an AI-native software verification platform. Read these before changing code:
+You are building **Qualvane**, an AI-native software verification platform. Read these before changing code:
 
 1. `docs/PRODUCT_SPEC.md` — what and why
 2. `docs/ARCHITECTURE.md` — how it fits together and the key decisions
@@ -17,8 +17,8 @@ pnpm typecheck
 pnpm lint             # biome check
 pnpm format           # biome format --write
 pnpm demo             # end-to-end demo against examples/demo-bank (FakeLLM unless ANTHROPIC_API_KEY set)
-pnpm --filter @vlayer/api dev   # run the API on :4000
-pnpm --filter @vlayer/mcp start # MCP server over stdio (local mode)
+pnpm --filter @qualvane/api dev   # run the API on :4000
+pnpm --filter @qualvane/mcp start # MCP server over stdio (local mode)
 ```
 
 ## Rules
@@ -34,7 +34,7 @@ pnpm --filter @vlayer/mcp start # MCP server over stdio (local mode)
 - **Generated test code must run without our platform** (plain `node --test` / Playwright).
 - **Small, tested changes.** Add or update Vitest tests with every change. Prefer pure functions in services and keep I/O at the edges.
 - **No secrets in code, tests, fixtures or logs.** Config comes from env vars documented in `.env.example`.
-- **Brand name only in `packages/core/src/brand.ts`.** Branding is undecided; do not hardcode the product name elsewhere (package scope `@vlayer/*` is fine and will be renamed with a codemod).
+- **Brand name only in `packages/core/src/brand.ts`.** Branding is undecided; do not hardcode the product name elsewhere (package scope `@qualvane/*` is fine and will be renamed with a codemod).
 - Commit messages: imperative, scoped, e.g. `core: add evidence hash chain`. Work on a branch and open a PR; do not push to `main` directly once the repo has CI.
 
 ## Layout

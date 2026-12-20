@@ -1,6 +1,6 @@
 # Product spec
 
-> Working name: **Vlayer** ("the verification layer for AI-built software"). This is a placeholder until branding is decided. The name lives in one place: `packages/core/src/brand.ts`.
+> Product name: **Qualvane**. Slogan: "Quality at the speed of AI." Brand values live in one place: `packages/core/src/brand.ts`. Domains: qualvane.com and qualvane.ai.
 
 Source: the research and product design doc (Claude Doc "AI-native testing platform: research and product design"). This file turns it into build requirements. When the two disagree, this file wins for engineering; raise the conflict with the founder.
 

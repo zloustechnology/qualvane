@@ -1,10 +1,10 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createOfflineLLM, UI_EXPLORE_PURPOSE } from "@vlayer/agents";
-import type { OrgContext, UiStep } from "@vlayer/core";
-import { type DemoBank, startDemoBank } from "@vlayer/demo-bank";
-import { findChrome } from "@vlayer/runner";
+import { createOfflineLLM, UI_EXPLORE_PURPOSE } from "@qualvane/agents";
+import type { OrgContext, UiStep } from "@qualvane/core";
+import { type DemoBank, startDemoBank } from "@qualvane/demo-bank";
+import { findChrome } from "@qualvane/runner";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Platform } from "./platform.js";
 

@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { BRAND } from "@vlayer/core";
+import { BRAND } from "@qualvane/core";
 import { createApp } from "./app.js";
 import { bootstrapIfEmpty, platformFromEnv } from "./config.js";
 

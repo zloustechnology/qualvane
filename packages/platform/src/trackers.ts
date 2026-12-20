@@ -6,14 +6,14 @@ import {
   requireScope,
   type SecretBox,
   ValidationError,
-} from "@vlayer/core";
+} from "@qualvane/core";
 import {
   type ExternalIssueRef,
   type ExternalTracker,
   type Fetch,
   GitHubIssuesTracker,
   JiraTracker,
-} from "@vlayer/integrations";
+} from "@qualvane/integrations";
 import { z } from "zod";
 import type { Platform } from "./platform.js";
 

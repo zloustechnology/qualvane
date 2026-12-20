@@ -1,4 +1,4 @@
-import type { Defect } from "@vlayer/core";
+import type { Defect } from "@qualvane/core";
 import { describe, expect, it } from "vitest";
 import { createFakeTrackers } from "./fakes.js";
 import { GitHubIssuesTracker } from "./github.js";

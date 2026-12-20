@@ -8,10 +8,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { createOfflineLLM } from "@vlayer/agents";
-import { BRAND, llmFromEnv, type OrgContext } from "@vlayer/core";
-import { DEMO_TOKEN, demoBankOpenApi, startDemoBank } from "@vlayer/demo-bank";
-import { Platform } from "@vlayer/platform";
+import { createOfflineLLM } from "@qualvane/agents";
+import { BRAND, llmFromEnv, type OrgContext } from "@qualvane/core";
+import { DEMO_TOKEN, demoBankOpenApi, startDemoBank } from "@qualvane/demo-bank";
+import { Platform } from "@qualvane/platform";
 
 const h = (s: string) => console.log(`\n\x1b[1m== ${s}\x1b[0m`);
 const auth = `Bearer ${DEMO_TOKEN}`;
@@ -72,7 +72,7 @@ try {
   }
 
   h("7. Export tests as plain code and run them without the platform");
-  const out = mkdtempSync(join(tmpdir(), "vlayer-demo-"));
+  const out = mkdtempSync(join(tmpdir(), "qualvane-demo-"));
   const files = await platform.exportTests(ctx, project.id, out);
   const { stdout } = await promisify(execFile)(
     process.execPath,
