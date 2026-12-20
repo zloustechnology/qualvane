@@ -47,7 +47,15 @@ export const CreateProjectInput = z.object({
 
 // ---------- Requirements ----------
 
-export const RequirementSource = z.enum(["manual", "jira", "linear", "github", "azure_devops"]);
+export const RequirementSource = z.enum([
+  "manual",
+  "jira",
+  "linear",
+  "github",
+  "azure_devops",
+  "file",
+  "confluence",
+]);
 
 export const Requirement = z.object({
   id: Id,
@@ -259,7 +267,7 @@ export const TestCase = z.object({
   priority: z.enum(["p0", "p1", "p2", "p3"]),
   tags: z.array(z.string()),
   definition: TestDefinition,
-  origin: z.enum(["openapi", "requirement", "llm", "manual", "defect"]),
+  origin: z.enum(["openapi", "requirement", "llm", "manual", "defect", "imported", "code"]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -389,6 +397,9 @@ export const DefectComment = z.object({
 export const EvidenceKind = z.enum([
   "access.changed",
   "change.reviewed",
+  "repo.indexed",
+  "requirements.imported",
+  "tests.imported",
   "run.completed",
   "security.scanned",
   "tenant.imported",

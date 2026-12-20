@@ -10,6 +10,7 @@
     "commander": "^15.1.0",
     "@qualvane/runner": "workspace:*",
     "@qualvane/core": "workspace:*",
+    "@qualvane/knowledge": "workspace:*",
     "@qualvane/scanners": "workspace:*"
   },
   "bin": {

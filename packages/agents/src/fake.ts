@@ -16,6 +16,7 @@ export function createOfflineLLM(): FakeLLM {
       description: grab("description").replace(/^\(empty\)$/, ""),
       acceptanceCriteria: grab("acceptance_criteria").replace(/^\(none\)$/, "") || null,
     };
-    return heuristicReview(r);
+    const facts = grab("code_facts");
+    return heuristicReview(r, facts ? facts.split("\n") : []);
   });
 }

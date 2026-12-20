@@ -17,7 +17,7 @@ import {
   ValidationError,
   WebhookEvent,
 } from "@qualvane/core";
-import type { Platform } from "@qualvane/platform";
+import { type Platform, UploadedFile } from "@qualvane/platform";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
@@ -448,6 +448,7 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
         title: z.string().min(1),
         description: z.string().optional(),
         diff: z.string().min(1).max(5_000_000),
+        repo: z.string().optional(),
       })
       .parse(await c.req.json());
     return c.json(await platform.changes.review(c.var.ctx, c.req.param("id"), body), 201);
@@ -533,6 +534,72 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
   app.post("/v1/defects/:id/sync", async (c) =>
     c.json(await platform.trackers.pushDefect(c.var.ctx, c.req.param("id"))),
   );
+
+  // Knowledge: story intake, code learning, multi-repo impact, test migration
+  const kb = platform.knowledge;
+  app.post("/v1/projects/:id/stories/import", async (c) => {
+    const body = UploadedFile.extend({ review: z.boolean().optional() }).parse(await c.req.json());
+    return c.json(
+      await kb.importStoryFile(c.var.ctx, c.req.param("id"), body, { review: body.review ?? false }),
+      201,
+    );
+  });
+  app.post("/v1/projects/:id/azure-devops/import", async (c) => {
+    const body = z
+      .object({ wiql: z.string().optional(), review: z.boolean().optional() })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await kb.importAzureDevOps(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.post("/v1/projects/:id/linear/import", async (c) => {
+    const body = z
+      .object({ label: z.string().optional(), review: z.boolean().optional() })
+      .parse(await c.req.json().catch(() => ({})));
+    return c.json(await kb.importLinear(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.post("/v1/projects/:id/confluence/import", async (c) => {
+    const body = z
+      .object({ page: z.string().min(1), review: z.boolean().optional() })
+      .parse(await c.req.json());
+    return c.json(await kb.importConfluence(c.var.ctx, c.req.param("id"), body.page, body), 201);
+  });
+  app.get("/v1/projects/:id/repos", async (c) => c.json(await kb.listRepos(c.var.ctx, c.req.param("id"))));
+  app.post("/v1/projects/:id/repos", async (c) => {
+    const body = z.object({ name: z.string(), url: z.string().url().optional() }).parse(await c.req.json());
+    return c.json(await kb.addRepo(c.var.ctx, c.req.param("id"), body), 201);
+  });
+  app.post("/v1/repos/:id/index", async (c) => {
+    const body = z
+      .object({ files: z.array(z.object({ path: z.string().max(1000), content: z.string() })).max(20_000) })
+      .parse(await c.req.json());
+    return c.json(await kb.indexFiles(c.var.ctx, c.req.param("id"), body.files));
+  });
+  app.post("/v1/repos/:id/index-github", async (c) => {
+    const body = z
+      .object({
+        owner: z.string().min(1),
+        repo: z.string().min(1),
+        ref: z.string().optional(),
+        token: z.string().optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(await kb.indexFromGitHub(c.var.ctx, c.req.param("id"), body));
+  });
+  app.get("/v1/projects/:id/knowledge", async (c) => c.json(await kb.graph(c.var.ctx, c.req.param("id"))));
+  app.post("/v1/projects/:id/integration-impact", async (c) => {
+    const body = z
+      .object({ repo: z.string().min(1), diff: z.string().min(1).max(5_000_000) })
+      .parse(await c.req.json());
+    return c.json(await kb.integrationImpact(c.var.ctx, c.req.param("id"), body.repo, body.diff));
+  });
+  app.post("/v1/projects/:id/knowledge/suggest-tests", async (c) =>
+    c.json(await kb.suggestTestsForGaps(c.var.ctx, c.req.param("id")), 201),
+  );
+  app.post("/v1/projects/:id/tests/import", async (c) => {
+    const body = z
+      .object({ files: z.array(UploadedFile).min(1).max(200), approve: z.boolean().optional() })
+      .parse(await c.req.json());
+    return c.json(await kb.importTests(c.var.ctx, c.req.param("id"), body.files, body), 201);
+  });
 
   // Evidence
   app.get("/v1/evidence", async (c) => {

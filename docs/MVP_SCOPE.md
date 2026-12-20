@@ -115,3 +115,11 @@ Mobile/desktop drivers, performance and accessibility agents, DAST, production d
 6. Turn the bug off, `verify_defect` → reruns → defect Verified → Closed.
 7. Export generated test code to `./out/tests` and run it with `node --test` independently.
 8. `GET /v1/evidence/verify` → chain valid; print evidence summary.
+
+### M15 — Learn the customer (stories, code, multiple repos, existing tests)
+
+- [x] Story intake without Jira: CSV/XLSX exports, Word/Markdown/text/HTML documents, Gherkin; Azure DevOps, Linear, Confluence
+- [x] Code learning per repo (GitHub tarball or CLI `learn`): endpoints, calls, models, events, rules, tests; facts only
+- [x] Cross-repo links and integration/contract impact on changes (`impact`, change review `--repo`)
+- [x] Test migration: Postman, Playwright, Cypress, Selenium, Gherkin, TestRail/Xray/Zephyr, Excel; dedupe and story links
+- [x] Story reviews use code facts; draft tests for untested endpoints; console "Learn" page; MCP tools

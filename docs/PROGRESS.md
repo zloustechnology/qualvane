@@ -120,3 +120,14 @@ Known gaps / next:
 - Try it: `docs/DEPLOYMENT.md` sections "Go-live, step by step", "Restricting access" and "Moving a customer to a private host".
 - Verified: `pnpm check` green; tenant move CLI between two databases with different keys; image in production mode against Postgres 16; `terraform validate` for both envs (not applied, no AWS account yet).
 - Gaps: no AWS WAF or rate limiting yet; worker does not autoscale; tenant move needs a short write freeze (no live replication); admin CLI on ECS needs ECS Exec or a one-off task.
+
+## 2026-12-20: M15 learn the customer
+
+- New package `@qualvane/knowledge` (no new dependencies): zip/tar readers, CSV and Excel (.xlsx) readers, Word (.docx) and HTML text, story extraction from documents, code indexer, repo linker and integration impact, test importers.
+- Platform `Knowledge` service, migration 0009 (`repos` table, moved with tenants). Azure DevOps and Linear connections (import only), Confluence import with the Jira credentials.
+- Story reviews get `code_facts` (matching endpoints, models, events and rules); the offline reviewer flags rules the story does not state and adds them as criteria.
+- Change reviews accept `repo` and add `api_contract` findings for affected repos.
+- API: `/v1/projects/:id/stories/import`, `azure-devops/import`, `linear/import`, `confluence/import`, `repos`, `/v1/repos/:id/index`, `index-github`, `/v1/projects/:id/knowledge`, `integration-impact`, `knowledge/suggest-tests`, `tests/import`. MCP: `import_stories`, `index_repo`, `get_knowledge`, `integration_impact`, `suggest_tests_from_code`, `import_tests`. CLI: `import-stories`, `learn`, `impact`, `import-tests`, `review-diff --repo`. Console: project, "Learn stories, code and existing tests".
+- Tried on our own code: learning `apps/api`, `apps/cli` and the demo bank found 145 API routes, 21 real CLI-to-API links, and the bank's 8 business rules; a story review then flagged 3 rules the story missed, and a change to `POST /v1/requirements` raised a contract finding for the CLI.
+- Website: new feature cards (learns your product, works with or without Jira, many repositories, keeps the tests you have); positioning broadened so it does not read as finance-only.
+- Gaps: PDF and old .doc/.xls are refused with a hint; code learning is pattern-based (no type resolution), so dynamic routes or URLs built far from the call are missed; GitLab/Bitbucket via the CLI only; imported Selenium Java with page objects converts to manual cases.

@@ -1,7 +1,9 @@
 #!/usr/bin/env -S npx tsx
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import { BRAND, type TestCase } from "@qualvane/core";
+import { isIndexable } from "@qualvane/knowledge";
 import { exportTests } from "@qualvane/runner";
 import { scanDependencies, scanSecrets, toSarif } from "@qualvane/scanners";
 import { Command } from "commander";
@@ -219,25 +221,36 @@ program
   .option("--title <title>", "change title", "Local change")
   .option("--markdown", "print a Markdown report (for PR comments / CI summaries)")
   .option("--fail-on <level>", "exit 1 when risk is at or above this level (high|medium|none)", "none")
-  .action(async (id: string, o: { base?: string; title: string; markdown?: boolean; failOn: string }) => {
-    const diff = o.base
-      ? execFileSync("git", ["diff", "--no-color", `${o.base}...HEAD`], {
-          encoding: "utf8",
-          maxBuffer: 50_000_000,
-        })
-      : readFileSync(0, "utf8");
-    const r = await api().call("POST", `/v1/projects/${id}/change-reviews`, { title: o.title, diff });
-    if (o.markdown) console.log(await api().call("GET", `/v1/change-reviews/${r.id}?format=markdown`));
-    else
-      out(r, () => {
-        console.log(`${r.riskLevel.toUpperCase()} risk (${r.risk}/100): ${r.summary}`);
-        for (const f of r.findings)
-          console.log(`  ${f.severity.padEnd(8)} ${f.file}${f.line ? `:${f.line}` : ""}  ${f.message}`);
-        if (r.selection.length) console.log(`Tests to run: ${r.selection.length} (review id ${r.id})`);
+  .option("--repo <name>", "repo this diff belongs to; adds cross-repo integration findings")
+  .action(
+    async (
+      id: string,
+      o: { base?: string; title: string; markdown?: boolean; failOn: string; repo?: string },
+    ) => {
+      const diff = o.base
+        ? execFileSync("git", ["diff", "--no-color", `${o.base}...HEAD`], {
+            encoding: "utf8",
+            maxBuffer: 50_000_000,
+          })
+        : readFileSync(0, "utf8");
+      const r = await api().call("POST", `/v1/projects/${id}/change-reviews`, {
+        title: o.title,
+        diff,
+        ...(o.repo ? { repo: o.repo } : {}),
       });
-    const levels = ["low", "medium", "high"];
-    if (o.failOn !== "none" && levels.indexOf(r.riskLevel) >= levels.indexOf(o.failOn)) process.exitCode = 1;
-  });
+      if (o.markdown) console.log(await api().call("GET", `/v1/change-reviews/${r.id}?format=markdown`));
+      else
+        out(r, () => {
+          console.log(`${r.riskLevel.toUpperCase()} risk (${r.risk}/100): ${r.summary}`);
+          for (const f of r.findings)
+            console.log(`  ${f.severity.padEnd(8)} ${f.file}${f.line ? `:${f.line}` : ""}  ${f.message}`);
+          if (r.selection.length) console.log(`Tests to run: ${r.selection.length} (review id ${r.id})`);
+        });
+      const levels = ["low", "medium", "high"];
+      if (o.failOn !== "none" && levels.indexOf(r.riskLevel) >= levels.indexOf(o.failOn))
+        process.exitCode = 1;
+    },
+  );
 
 program
   .command("app-security <projectId>")
@@ -354,6 +367,116 @@ program
     const order = ["critical", "high", "medium", "low"];
     const limit = order.indexOf(o.failOn);
     if (limit >= 0 && findings.some((f) => order.indexOf(f.severity) <= limit)) process.exitCode = 1;
+  });
+
+// ---------------- knowledge ----------------
+
+/** Reads a file for upload: text as-is, Office files as base64. */
+function upload(file: string): { filename: string; text?: string; contentBase64?: string } {
+  const buf = readFileSync(file);
+  return /\.(xlsx|docx)$/i.test(file)
+    ? { filename: basename(file), contentBase64: buf.toString("base64") }
+    : { filename: basename(file), text: buf.toString("utf8") };
+}
+
+function walk(dir: string, root = dir, acc: { path: string; content: string }[] = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const rel = relative(root, full).replaceAll("\\", "/");
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      if (isIndexable(`${rel}/x.ts`)) walk(full, root, acc);
+    } else if (isIndexable(rel, st.size)) acc.push({ path: rel, content: readFileSync(full, "utf8") });
+  }
+  return acc;
+}
+
+program
+  .command("import-stories <projectId> <file>")
+  .description(
+    "import stories from a CSV/XLSX export or a requirements document (.docx, .md, .txt, .html, .feature)",
+  )
+  .option("--review", "score each imported story")
+  .action(async (id: string, file: string, o: { review?: boolean }) => {
+    const r = await api().call("POST", `/v1/projects/${id}/stories/import`, {
+      ...upload(file),
+      review: !!o.review,
+    });
+    out(r, () => {
+      console.log(`Imported ${r.created.length} stories, skipped ${r.skipped.length} already present.`);
+      for (const c of r.created)
+        console.log(`  ${c.externalKey ?? c.id}  ${c.title}${c.score !== null ? `  (${c.score}/100)` : ""}`);
+    });
+  });
+
+program
+  .command("learn <projectId> <dir>")
+  .description(
+    "teach the platform a repository: endpoints, calls, models, events, rules and tests (only facts are sent upstream after local filtering)",
+  )
+  .option("--repo <name>", "repository name (default: folder name)")
+  .action(async (id: string, dir: string, o: { repo?: string }) => {
+    const name = o.repo ?? basename(dir.replace(/\/$/, "")) ?? "repo";
+    const files = walk(dir);
+    const repo = await api().call("POST", `/v1/projects/${id}/repos`, { name });
+    const s = await api().call("POST", `/v1/repos/${repo.id}/index`, { files });
+    out(s, () => {
+      const t = s.stats;
+      console.log(
+        `${name}: ${t.files} files, ${Object.keys(t.languages).join(", ")}${t.frameworks.length ? ` (${t.frameworks.join(", ")})` : ""}`,
+      );
+      console.log(
+        `  ${t.endpoints} endpoints (${t.untestedEndpoints} without tests), ${t.calls} outbound calls, ${t.entities} data models, ${t.topics} events, ${t.rules} rules, ${t.tests} tests`,
+      );
+    });
+  });
+
+program
+  .command("impact <projectId> <repo>")
+  .description(
+    "which other repos a change affects and whether integration tests are needed (pipe git diff, or --base)",
+  )
+  .option("--base <ref>", "diff HEAD against this ref")
+  .action(async (id: string, repo: string, o: { base?: string }) => {
+    const diff = o.base
+      ? execFileSync("git", ["diff", "--no-color", `${o.base}...HEAD`], {
+          encoding: "utf8",
+          maxBuffer: 50_000_000,
+        })
+      : readFileSync(0, "utf8");
+    const r = await api().call<{ level: string; otherRepo: string; reason: string; suggestedTest: string }[]>(
+      "POST",
+      `/v1/projects/${id}/integration-impact`,
+      { repo, diff },
+    );
+    out(r, () => {
+      if (!r.length) console.log("No other repo is affected.");
+      for (const i of r)
+        console.log(`${i.level.toUpperCase()} ${i.otherRepo}: ${i.reason}\n  -> ${i.suggestedTest}`);
+    });
+  });
+
+program
+  .command("import-tests <projectId> <files...>")
+  .description(
+    "migrate tests: Postman .json, Playwright/Cypress/Selenium code, .feature, TestRail/Xray/Excel exports",
+  )
+  .option("--approve", "approve converted tests right away (unconvertible ones stay drafts)")
+  .action(async (id: string, files: string[], o: { approve?: boolean }) => {
+    const r = await api().call("POST", `/v1/projects/${id}/tests/import`, {
+      files: files.map(upload),
+      approve: !!o.approve,
+    });
+    out(r, () => {
+      console.log(
+        `Imported ${r.imported} tests (${Object.entries(r.byFormat)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(
+            ", ",
+          )}); ${r.duplicates.length} duplicates skipped; ${r.linkedToStories} linked to stories; ${r.needsReview} need review.`,
+      );
+      for (const e of r.errors) console.log(`  could not read ${e.file}: ${e.error}`);
+    });
   });
 
 program.parseAsync().catch((e: Error) => {

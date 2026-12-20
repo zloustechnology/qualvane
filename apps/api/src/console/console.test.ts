@@ -126,3 +126,42 @@ describe("console", () => {
     expect(html).toContain("run.failed, defect.created");
   });
 });
+
+describe("learn page", () => {
+  it("imports stories and migrates tests from uploaded files", async () => {
+    const created = await post("/console/projects", { name: "Learn UI" });
+    const id = created.headers.get("location")!.split("/").pop()!;
+    expect(await (await get(`/console/projects/${id}`)).text()).toContain(`/console/projects/${id}/learn`);
+    const page = await (await get(`/console/projects/${id}/learn`)).text();
+    expect(page).toContain("Learn the business, code and tests");
+    expect(page).toContain(`qualvane learn ${id}`);
+
+    const stories = new FormData();
+    stories.set("file", new File(["Key,Summary\nPAY-1,Transfer money\n"], "stories.csv"));
+    stories.set("review", "1");
+    const r1 = await app.request(`/console/projects/${id}/learn/stories`, {
+      method: "POST",
+      headers: { cookie },
+      body: stories,
+    });
+    expect(decodeURIComponent(r1.headers.get("location")!)).toMatch(
+      /Imported 1 stories from stories\.csv; 0 already present\. Average readiness \d+\/100/,
+    );
+
+    const tests = new FormData();
+    tests.append(
+      "files",
+      new File(["Feature: Pay\n Scenario: PAY-1 transfer\n  When I pay\n  Then done\n"], "pay.feature"),
+    );
+    tests.append("files", new File(["Title,Steps\nRefund,Click refund\n"], "plan.csv"));
+    const r2 = await app.request(`/console/projects/${id}/learn/tests`, {
+      method: "POST",
+      headers: { cookie },
+      body: tests,
+    });
+    expect(decodeURIComponent(r2.headers.get("location")!)).toContain(
+      "Migrated 2 tests; 0 duplicates skipped; 1 linked to stories",
+    );
+    expect(await (await get(`/console/projects/${id}/learn`)).text()).toContain("2 migrated");
+  });
+});

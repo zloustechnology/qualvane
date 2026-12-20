@@ -62,6 +62,7 @@ import {
 import { JOB_RUN, type RunJobPayload, Schedules, Webhooks, Worker } from "./automation.js";
 import { ChangeReviews } from "./changes.js";
 import { DataSets } from "./datasets.js";
+import { Knowledge } from "./knowledge.js";
 import { SecurityScanner } from "./security.js";
 import { exportTenant, importTenant, type TenantBundle } from "./tenant.js";
 import { TrackerSync } from "./trackers.js";
@@ -110,6 +111,7 @@ export interface RunReport {
 export class Platform {
   readonly mocks = new Map<string, MockServer>();
   readonly trackers: TrackerSync;
+  readonly knowledge: Knowledge;
   readonly security: SecurityScanner;
   readonly changes: ChangeReviews;
   readonly dataSets: DataSets;
@@ -126,6 +128,7 @@ export class Platform {
     this.trackers = new TrackerSync(this, this.box, cfg.fetch ?? fetch, cfg.publicUrl);
     this.security = new SecurityScanner(this, cfg.fetch ?? fetch);
     this.changes = new ChangeReviews(this);
+    this.knowledge = new Knowledge(this, cfg.fetch ?? fetch);
     this.dataSets = new DataSets(this);
     this.schedules = new Schedules(this, this.box);
     this.webhooks = new Webhooks(
@@ -252,9 +255,15 @@ export class Platform {
       .filter((r) => r.id !== req.id)
       .map((r) => r.title)
       .slice(0, 30);
+    const codeFacts = await this.knowledge.contextFor(
+      ctx,
+      req.projectId,
+      `${req.title}\n${req.description}\n${req.acceptanceCriteria ?? ""}`,
+    );
     const { output, model } = await reviewRequirement(this.llm, req, {
       projectName: project.name,
       relatedTitles: related,
+      codeFacts,
       orgId: ctx.orgId,
     });
     const review = await this.core.requirements.saveReview(ctx, requirementId, output, model);
@@ -262,6 +271,7 @@ export class Platform {
       reviewId: review.id,
       score: output.score,
       findings: output.findings.length,
+      codeFacts: codeFacts.length,
       model,
       ai: true,
     });

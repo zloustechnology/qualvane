@@ -45,6 +45,10 @@ it("exposes the core tools", async () => {
       "verify_defect",
       "generate_test_data",
       "start_mock",
+      "import_stories",
+      "index_repo",
+      "integration_impact",
+      "import_tests",
     ]),
   );
 });
@@ -73,4 +77,42 @@ it("returns tool errors instead of throwing", async () => {
     overrides: { status: "overdue" },
   });
   expect(data).toHaveLength(2);
+});
+
+it("learns stories, code and tests for an agent", async () => {
+  const p = await tool("create_project", { name: "Learn" });
+  const s = await tool("import_stories", {
+    projectId: p.id,
+    filename: "stories.csv",
+    text: "Key,Summary,Description\nPAY-1,Transfer money,As a customer I want to transfer money between accounts\n",
+  });
+  expect(s.created).toHaveLength(1);
+  await tool("index_repo", {
+    projectId: p.id,
+    repo: "api",
+    files: [{ path: "src/app.ts", content: 'app.post("/transfers", h);\napp.get("/accounts/:id", h);' }],
+  });
+  await tool("index_repo", {
+    projectId: p.id,
+    repo: "web",
+    files: [{ path: "src/api.ts", content: 'fetch(`${API}/transfers`, { method: "POST" })' }],
+  });
+  const k = await tool("get_knowledge", { projectId: p.id });
+  expect(k.links).toEqual([expect.objectContaining({ from: "web", to: "api", detail: "POST /transfers" })]);
+  const impact = await tool("integration_impact", {
+    projectId: p.id,
+    repo: "api",
+    diff: 'diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,1 @@\n-app.post("/transfers", h);\n+app.post("/transfers", h2);\n',
+  });
+  expect(impact[0]).toMatchObject({ level: "contract", otherRepo: "web" });
+  const t = await tool("import_tests", {
+    projectId: p.id,
+    files: [
+      {
+        filename: "t.feature",
+        text: "Feature: Pay\n Scenario: PAY-1 transfer\n  When I transfer\n  Then it works\n",
+      },
+    ],
+  });
+  expect(t).toMatchObject({ imported: 1, linkedToStories: 1 });
 });

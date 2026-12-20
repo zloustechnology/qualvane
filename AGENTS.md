@@ -45,6 +45,7 @@ apps/mcp      MCP server
 apps/cli      CLI
 packages/core domain, db, services, llm gateway, evidence, masking, jobs
 packages/agents  LLM-backed agents (prompts + zod outputs)
+packages/knowledge  story intake, code learning, repo links, test migration (pure parsers)
 packages/mock    OpenAPI mock server + synthetic data
 packages/runner  executes test cases, collects results
 examples/demo-bank  fake banking API used for demo and integration tests
