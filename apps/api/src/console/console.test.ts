@@ -1,0 +1,86 @@
+import { createOfflineLLM } from "@vlayer/agents";
+import { DEMO_TOKEN, type DemoBank, demoBankOpenApi, startDemoBank } from "@vlayer/demo-bank";
+import { Platform } from "@vlayer/platform";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../app.js";
+import { bootstrapIfEmpty } from "../config.js";
+
+let platform: Platform;
+let app: ReturnType<typeof createApp>;
+let cookie: string;
+let bank: DemoBank;
+
+beforeAll(async () => {
+  platform = await Platform.create({ evidenceSigningKey: "k", llm: createOfflineLLM() });
+  const key = (await bootstrapIfEmpty(platform))!;
+  app = createApp(platform);
+  bank = await startDemoBank({ bugs: { negativeTransfer: true } });
+  const res = await app.request("/console/login", { method: "POST", body: new URLSearchParams({ key }) });
+  expect(res.status).toBe(302);
+  cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+  expect(res.headers.get("set-cookie")).toMatch(/HttpOnly/i);
+});
+afterAll(async () => {
+  await bank.close();
+  await platform.close();
+});
+
+const get = (path: string) => app.request(path, { headers: { cookie } });
+const post = (path: string, form: Record<string, string> = {}) =>
+  app.request(path, { method: "POST", headers: { cookie }, body: new URLSearchParams(form) });
+
+describe("console", () => {
+  it("redirects to login without a session and rejects bad keys", async () => {
+    expect((await app.request("/console")).headers.get("location")).toBe("/console/login");
+    const bad = await app.request("/console/login", {
+      method: "POST",
+      body: new URLSearchParams({ key: "nope" }),
+    });
+    expect(bad.headers.get("location")).toBe("/console/login?e=1");
+    expect((await app.request("/console/assets/qualvane-mark.svg")).status).toBe(200);
+  });
+
+  it("walks the whole flow through the UI", async () => {
+    const created = await post("/console/projects", {
+      name: "Bank <script>alert(1)</script>",
+      baseUrl: bank.url,
+      openapi: JSON.stringify(demoBankOpenApi),
+    });
+    const projectPath = created.headers.get("location")!;
+    const projectId = projectPath.split("/").pop()!;
+    const page = await (await get(projectPath)).text();
+    expect(page).toContain("Bank &lt;script&gt;");
+    expect(page).not.toContain("<script>alert");
+    expect(page).toContain("Qualvane");
+
+    const r = await post("/console/requirements", {
+      projectId,
+      title: "Transfer money",
+      description: "fast and easy",
+    });
+    const reqPage = await (await get(r.headers.get("location")!)).text();
+    expect(reqPage).toContain("Findings");
+    expect(reqPage).toMatch(/Accept criteria as draft tests/);
+
+    await post(`/console/projects/${projectId}/generate`);
+    await post(`/console/projects/${projectId}/approve-drafts`);
+    const run = await post(`/console/projects/${projectId}/run`, {
+      targetUrl: bank.url,
+      authHeader: `Bearer ${DEMO_TOKEN}`,
+    });
+    const runPage = await (await get(run.headers.get("location")!)).text();
+    expect(runPage).toContain("accepted a request it must reject");
+    expect(runPage).not.toContain(DEMO_TOKEN);
+
+    const board = await (await get("/console/defects")).text();
+    expect(board).toContain("DEF-1");
+    bank.bugs.negativeTransfer = false;
+    const v = await post("/console/defects/DEF-1/verify", { authHeader: `Bearer ${DEMO_TOKEN}` });
+    const defectPage = await (await get(v.headers.get("location")!)).text();
+    expect(defectPage).toContain("Fix verified");
+    expect(defectPage).toMatch(/closed/);
+
+    const ev = await (await get("/console/evidence")).text();
+    expect(ev).toContain("Intact");
+  });
+});

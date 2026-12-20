@@ -11,6 +11,7 @@ import {
 import type { Platform } from "@vlayer/platform";
 import { Hono } from "hono";
 import { z } from "zod";
+import { createConsole } from "./console/routes.js";
 
 type Env = { Variables: { ctx: OrgContext } };
 
@@ -36,6 +37,8 @@ export function createApp(platform: Platform): Hono<Env> {
   });
 
   app.get("/health", (c) => c.json({ ok: true, name: BRAND.name }));
+  app.route("/console", createConsole(platform));
+  app.get("/", (c) => c.redirect("/console"));
   app.get("/openapi.json", (c) => c.json(openApiDocument()));
 
   app.use("/v1/*", async (c, next) => {

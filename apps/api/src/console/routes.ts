@@ -1,0 +1,385 @@
+import { readFileSync } from "node:fs";
+import { BRAND, DEFECT_TRANSITIONS, type DefectStatus, type OrgContext, type TestCase } from "@vlayer/core";
+import type { Platform } from "@vlayer/platform";
+import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
+
+type Env = { Variables: { ctx: OrgContext } };
+
+const COOKIE = "qv_key";
+const ASSETS = ["qualvane-mark.svg", "qualvane-lockup-reverse.svg", "qualvane-app-icon.svg"];
+const STATUSES: DefectStatus[] = ["new", "triaged", "in_progress", "fixed", "verified", "closed", "reopened"];
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const opt = (v: unknown) => str(v) || undefined;
+
+/**
+ * Server-rendered web console for people: review requirements, approve cases, run tests, work defects,
+ * check the audit trail. Agents use the API/MCP instead. Auth: an API key, kept in an httpOnly cookie.
+ */
+export function createConsole(platform: Platform): Hono<Env> {
+  const app = new Hono<Env>();
+  const { core } = platform;
+  const assets = new Map(
+    ASSETS.map((f) => [f, readFileSync(new URL(`./assets/${f}`, import.meta.url), "utf8")]),
+  );
+
+  app.get("/assets/:file", (c) => {
+    const svg = assets.get(c.req.param("file"));
+    if (!svg) return c.notFound();
+    return c.body(svg, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" });
+  });
+
+  app.get("/login", (c) =>
+    c.html(
+      layout(
+        "Sign in",
+        html`<div style="max-width:480px"><p class="eyebrow">${BRAND.name} console</p><h1>Sign in</h1>
+        <p class="muted">Use an API key from your administrator. It is kept in a secure cookie on this browser only.</p>
+        <form method="post" action="/console/login"><label for="k">API key</label><input id="k" name="key" type="password" autocomplete="off" required>
+        <p><button>Sign in</button></p></form></div>`,
+        { nav: false, flash: c.req.query("e") ? "That key is not valid." : undefined },
+      ),
+    ),
+  );
+  app.post("/login", async (c) => {
+    const key = str((await c.req.parseBody()).key);
+    if (!(await core.orgs.authenticate(key))) return c.redirect("/console/login?e=1");
+    setCookie(c, COOKIE, key, {
+      httpOnly: true,
+      sameSite: "Strict",
+      path: "/console",
+      secure: c.req.url.startsWith("https"),
+    });
+    return c.redirect("/console");
+  });
+  app.get("/logout", (c) => {
+    deleteCookie(c, COOKIE, { path: "/console" });
+    return c.redirect("/console/login");
+  });
+
+  app.use("*", async (c, next) => {
+    const key = getCookie(c, COOKIE);
+    const ctx = key ? await core.orgs.authenticate(key) : null;
+    if (!ctx) return c.redirect("/console/login");
+    c.set("ctx", { ...ctx, actor: `console:${ctx.actor}` });
+    await next();
+  });
+
+  app.onError((err, c) =>
+    c.html(
+      layout(
+        "Error",
+        html`<h1>Something went wrong</h1><pre>${err.message}</pre><p><a href="javascript:history.back()">Back</a></p>`,
+      ),
+      400,
+    ),
+  );
+
+  const page = (title: string, body: Raw, flash?: string) => layout(title, body, { flash });
+
+  // ---------------- projects ----------------
+  app.get("/", async (c) => {
+    const ctx = c.var.ctx;
+    const projects = await core.projects.list(ctx);
+    const open = (await core.defects.list(ctx)).filter((d) => !["closed", "verified"].includes(d.status));
+    return c.html(
+      page(
+        "Projects",
+        html`<p class="eyebrow">Workspace</p><h1>Projects</h1>
+        <div class="grid g4"><div class="card"><div class="eyebrow">Projects</div><div class="stat">${projects.length}</div></div>
+        <div class="card"><div class="eyebrow">Open defects</div><div class="stat"><span class="${open.length ? "amber" : ""}">${open.length}</span></div></div></div>
+        <table><tr><th>Name</th><th>Target</th><th>API spec</th><th>Created</th></tr>
+        ${projects.map((p) => html`<tr><td><a href="/console/projects/${p.id}">${p.name}</a></td><td><code>${p.baseUrl ?? "-"}</code></td><td>${p.openapi ? "yes" : "no"}</td><td class="muted">${p.createdAt.slice(0, 10)}</td></tr>`)}
+        </table>
+        <h2>New project</h2><form method="post" action="/console/projects" class="card">
+        <div class="grid g2"><div><label>Name</label><input name="name" required></div><div><label>Base URL of the app under test</label><input name="baseUrl" type="url" placeholder="https://staging.example.com"></div></div>
+        <label>OpenAPI spec (YAML or JSON, optional)</label><textarea name="openapi" rows="6" placeholder="openapi: 3.0.3 ..."></textarea>
+        <p><button>Create project</button></p></form>`,
+        c.req.query("m"),
+      ),
+    );
+  });
+  app.post("/projects", async (c) => {
+    const b = await c.req.parseBody();
+    const p = await platform.createProject(c.var.ctx, {
+      name: str(b.name),
+      ...(opt(b.baseUrl) ? { baseUrl: str(b.baseUrl) } : {}),
+      ...(opt(b.openapi) ? { openapi: str(b.openapi) } : {}),
+    });
+    return c.redirect(`/console/projects/${p.id}`);
+  });
+
+  app.get("/projects/:id", async (c) => {
+    const ctx = c.var.ctx;
+    const p = await core.projects.get(ctx, c.req.param("id"));
+    const [reqs, cases, runs, defects] = await Promise.all([
+      core.requirements.list(ctx, p.id),
+      core.testCases.list(ctx, { projectId: p.id }),
+      core.runs.list(ctx, p.id, 20),
+      core.defects.list(ctx, { projectId: p.id }),
+    ]);
+    const drafts = cases.filter((x) => x.status === "draft");
+    const approved = cases.filter((x) => x.status === "approved");
+    const caseRow = (x: TestCase) =>
+      html`<tr><td>${statusBadge(x.status)}</td><td><code>${x.priority}</code></td><td>${x.title}<div class="muted" style="font-size:13px">${x.intent}</div></td><td><code>${x.type}</code></td>
+      <td>${
+        x.status === "draft"
+          ? html`<form class="inline" method="post" action="/console/test-cases/${x.id}/status"><input type="hidden" name="status" value="approved"><button>Approve</button></form>
+      <form class="inline" method="post" action="/console/test-cases/${x.id}/status"><input type="hidden" name="status" value="rejected"><button class="secondary">Reject</button></form>`
+          : ""
+      }</td></tr>`;
+    return c.html(
+      page(
+        p.name,
+        html`<p class="eyebrow">Project</p><h1>${p.name}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"}</p>
+        <div class="grid g4">
+          <div class="card"><div class="eyebrow">Requirements</div><div class="stat">${reqs.length}</div></div>
+          <div class="card"><div class="eyebrow">Approved tests</div><div class="stat">${approved.length}</div></div>
+          <div class="card"><div class="eyebrow">Awaiting review</div><div class="stat">${drafts.length}</div></div>
+          <div class="card"><div class="eyebrow">Open defects</div><div class="stat">${defects.filter((d) => !["closed", "verified"].includes(d.status)).length}</div></div>
+        </div>
+
+        <h2>Run tests</h2>
+        <form method="post" action="/console/projects/${p.id}/run" class="card"><div class="grid g2">
+          <div><label>Target URL</label><input name="targetUrl" type="url" value="${p.baseUrl ?? ""}"></div>
+          <div><label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ..."></div></div>
+          <p><button>Run ${approved.filter((x) => x.definition.kind === "api").length} approved API tests</button></p></form>
+        ${
+          runs.length
+            ? html`<table><tr><th>Run</th><th>Status</th><th>Result</th><th>Trigger</th><th>Started</th></tr>
+          ${runs.map((r) => html`<tr><td><a href="/console/runs/${r.id}"><code>${r.id}</code></a></td><td>${statusBadge(r.status)}</td><td>${r.summary.passed}/${r.summary.total} passed</td><td>${r.trigger}</td><td class="muted">${r.startedAt.replace("T", " ").slice(0, 19)}</td></tr>`)}</table>`
+            : ""
+        }
+
+        <h2>Requirements</h2>
+        <table><tr><th>Score</th><th>Requirement</th><th>Source</th></tr>
+        ${reqs.map((r) => html`<tr><td>${scoreBadge(r.latestScore)}</td><td><a href="/console/requirements/${r.id}">${r.title}</a></td><td>${r.externalKey ?? r.source}</td></tr>`)}</table>
+        <form method="post" action="/console/requirements" class="card"><input type="hidden" name="projectId" value="${p.id}">
+          <label>Title</label><input name="title" required placeholder="As a customer I can ...">
+          <label>Description</label><textarea name="description" rows="3"></textarea>
+          <label>Acceptance criteria (optional)</label><textarea name="acceptanceCriteria" rows="3"></textarea>
+          <p><button>Add and review</button></p></form>
+
+        <h2>Test cases</h2>
+        <p>${p.openapi ? html`<form class="inline" method="post" action="/console/projects/${p.id}/generate"><button>Generate from API spec</button></form>` : html`<span class="muted">Import an API spec to generate API tests.</span>`}
+        ${drafts.length ? html` <form class="inline" method="post" action="/console/projects/${p.id}/approve-drafts"><button class="secondary">Approve all ${drafts.length} drafts</button></form>` : ""}</p>
+        <table><tr><th>Status</th><th>Priority</th><th>Case</th><th>Type</th><th></th></tr>${[...drafts, ...cases.filter((x) => x.status !== "draft")].map(caseRow)}</table>
+
+        <h2>Defects</h2>${defectTable(defects)}`,
+        c.req.query("m"),
+      ),
+    );
+  });
+
+  app.post("/projects/:id/generate", async (c) => {
+    const created = await platform.generateTestCases(c.var.ctx, c.req.param("id"));
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Generated ${created.length} draft test case(s). Review and approve them below.`)}`,
+    );
+  });
+  app.post("/projects/:id/approve-drafts", async (c) => {
+    const drafts = await core.testCases.list(c.var.ctx, { projectId: c.req.param("id"), status: "draft" });
+    await core.testCases.setStatusMany(
+      c.var.ctx,
+      drafts.map((d) => d.id),
+      "approved",
+    );
+    return c.redirect(
+      `/console/projects/${c.req.param("id")}?m=${encodeURIComponent(`Approved ${drafts.length} test case(s).`)}`,
+    );
+  });
+  app.post("/test-cases/:id/status", async (c) => {
+    const status = str((await c.req.parseBody()).status);
+    if (status !== "approved" && status !== "rejected") return c.text("bad status", 400);
+    const tc = await core.testCases.update(c.var.ctx, c.req.param("id"), { status });
+    return c.redirect(`/console/projects/${tc.projectId}`);
+  });
+  app.post("/projects/:id/run", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.runTests(c.var.ctx, {
+      projectId: c.req.param("id"),
+      targetUrl: opt(b.targetUrl),
+      authHeader: opt(b.authHeader),
+    });
+    return c.redirect(`/console/runs/${r.run.id}`);
+  });
+
+  // ---------------- requirements ----------------
+  app.post("/requirements", async (c) => {
+    const b = await c.req.parseBody();
+    const r = await platform.addRequirement(c.var.ctx, {
+      projectId: str(b.projectId),
+      title: str(b.title),
+      description: str(b.description),
+      ...(opt(b.acceptanceCriteria) ? { acceptanceCriteria: str(b.acceptanceCriteria) } : {}),
+    });
+    await platform.reviewRequirement(c.var.ctx, r.id);
+    return c.redirect(`/console/requirements/${r.id}`);
+  });
+  app.post("/requirements/:id/review", async (c) => {
+    await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
+    return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.get("/requirements/:id", async (c) => {
+    const ctx = c.var.ctx;
+    const r = await core.requirements.get(ctx, c.req.param("id"));
+    const rv = await core.requirements.latestReview(ctx, r.id);
+    const linked = await core.testCases.list(ctx, { projectId: r.projectId, requirementId: r.id });
+    return c.html(
+      page(
+        r.title,
+        html`<p class="eyebrow"><a href="/console/projects/${r.projectId}">Project</a> / Requirement</p><h1>${r.title}</h1>
+        <div class="grid g2"><div class="card"><div class="eyebrow">As written</div><p>${r.description || html`<span class="muted">(no description)</span>`}</p>
+        ${r.acceptanceCriteria ? html`<div class="eyebrow">Acceptance criteria</div><pre>${r.acceptanceCriteria}</pre>` : ""}</div>
+        <div class="card"><div class="eyebrow">Readiness</div><div class="stat">${rv ? html`${rv.score}<span class="muted" style="font-size:20px">/100</span>` : "-"}</div><p>${rv?.summary ?? ""}</p>
+        <form method="post" action="/console/requirements/${r.id}/review"><button class="secondary">${rv ? "Review again" : "Review"}</button></form>
+        ${rv ? html`<p class="muted" style="font-size:13px">Reviewed by ${rv.model === "fake" ? "offline rules" : rv.model} · AI output, a person decides what to accept.</p>` : ""}</div></div>
+        ${
+          rv
+            ? html`<h2>Findings</h2><table><tr><th>Severity</th><th>Check</th><th>Problem</th><th>Suggestion</th></tr>
+          ${rv.findings.map((f) => html`<tr><td>${statusBadge(f.severity)}</td><td><code>${f.check}</code></td><td>${f.quote ? html`<q>${f.quote}</q> ` : ""}${f.problem}</td><td>${f.suggestion}</td></tr>`)}</table>
+          <h2>Proposed rewrite</h2><pre>${rv.proposedDescription}</pre>
+          <h2>Acceptance criteria</h2>
+          ${rv.acceptanceCriteria.map((s) => html`<div class="card"><strong>${s.title}</strong><pre>Given ${s.given.join("\n  and ")}\nWhen ${s.when.join("\n  and ")}\nThen ${s.then.join("\n  and ")}</pre></div>`)}
+          <form method="post" action="/console/reviews/${rv.id}/accept"><button>Accept criteria as draft tests</button></form>`
+            : ""
+        }
+        <h2>Linked tests</h2><table>${linked.map((t) => html`<tr><td>${statusBadge(t.status)}</td><td>${t.title}</td></tr>`)}</table>`,
+        c.req.query("m"),
+      ),
+    );
+  });
+  app.post("/reviews/:id/accept", async (c) => {
+    const ctx = c.var.ctx;
+    const rv = await core.requirements.getReview(ctx, c.req.param("id"));
+    const created = await platform.acceptCriteria(ctx, rv.id);
+    return c.redirect(
+      `/console/requirements/${rv.requirementId}?m=${encodeURIComponent(`Created ${created.length} draft test(s).`)}`,
+    );
+  });
+
+  // ---------------- runs ----------------
+  app.get("/runs/:id", async (c) => {
+    const { run, results } = await platform.getRun(c.var.ctx, c.req.param("id"));
+    const titles = new Map(
+      (await core.testCases.list(c.var.ctx, { projectId: run.projectId })).map(
+        (t) => [t.id, t.title] as const,
+      ),
+    );
+    return c.html(
+      page(
+        `Run ${run.id}`,
+        html`<p class="eyebrow"><a href="/console/projects/${run.projectId}">Project</a> / Run</p><h1>Run ${statusBadge(run.status)}</h1>
+        <p class="muted"><code>${run.id}</code> against <code>${run.targetUrl}</code> · ${run.trigger} · ${run.startedAt.replace("T", " ").slice(0, 19)}</p>
+        <div class="grid g4">${(["total", "passed", "failed", "errored"] as const).map((k) => html`<div class="card"><div class="eyebrow">${k}</div><div class="stat">${run.summary[k]}</div></div>`)}</div>
+        <table><tr><th>Result</th><th>Test</th><th>Triage</th><th>Defect</th></tr>
+        ${results.map(
+          (
+            r,
+          ) => html`<tr><td>${statusBadge(r.status)}${r.attempts > 1 ? html` <span class="muted">(${r.attempts} tries)</span>` : ""}</td>
+          <td>${titles.get(r.testCaseId) ?? r.testCaseId}<details><summary class="muted">steps</summary>${r.logs.map(
+            (l) =>
+              html`<pre>${l.request.method} ${l.request.url}${l.request.body !== undefined ? `\n${JSON.stringify(l.request.body, null, 2)}` : ""}\n→ ${l.response ? `${l.response.status} (${l.response.durationMs} ms)\n${JSON.stringify(l.response.body, null, 2)?.slice(0, 2000)}` : l.error}\n${l.assertions.map((a) => `${a.ok ? "✓" : "✗"} ${a.name}: expected ${JSON.stringify(a.expected)}, got ${JSON.stringify(a.actual)}`).join("\n")}</pre>`,
+          )}</details></td>
+          <td>${r.triage ? html`${statusBadge(r.triage.category === "product_defect" ? "failed" : r.triage.category === "flaky" ? "flaky" : "blocked")} <span style="font-size:13px">${r.triage.reason}</span>` : ""}</td>
+          <td>${r.defectId ? html`<a href="/console/defects/${r.defectId}">view</a>` : ""}</td></tr>`,
+        )}</table>`,
+      ),
+    );
+  });
+
+  // ---------------- defects ----------------
+  app.get("/defects", async (c) => {
+    const defects = await core.defects.list(c.var.ctx);
+    return c.html(
+      page(
+        "Defects",
+        html`<p class="eyebrow">Built-in tracker</p><h1>Defects</h1><p class="muted">Syncs with Jira or GitHub Issues when connected; works on its own when not.</p>
+        <div class="grid g7">${STATUSES.map(
+          (
+            s,
+          ) => html`<div class="col"><div class="eyebrow">${s.replace("_", " ")} (${defects.filter((d) => d.status === s).length})</div>
+          ${defects.filter((d) => d.status === s).map((d) => html`<div class="card"><a href="/console/defects/${d.key}"><code>${d.key}</code></a> ${statusBadge(d.severity)}<div style="font-size:13px">${d.title.slice(0, 120)}</div></div>`)}</div>`,
+        )}</div>`,
+      ),
+    );
+  });
+  app.get("/defects/:id", async (c) => {
+    const ctx = c.var.ctx;
+    const d = await core.defects.get(ctx, c.req.param("id"));
+    const comments = await core.defects.comments(ctx, d.id);
+    const next = DEFECT_TRANSITIONS[d.status];
+    return c.html(
+      page(
+        d.key,
+        html`<p class="eyebrow"><a href="/console/defects">Defects</a> / ${d.key}</p><h1>${d.title}</h1>
+        <p>${statusBadge(d.status)} ${statusBadge(d.severity)} <span class="muted">${d.occurrences} occurrence(s) · owner ${d.owner ?? "unassigned"} · <a href="/console/projects/${d.projectId}">project</a></span></p>
+        ${d.externalLinks.map((l) => html`<p>Linked: <a href="${l.url.startsWith("https://") ? l.url : "#"}">${l.system} ${l.key}</a></p>`)}
+        <div class="grid g2"><div class="card"><div class="eyebrow">Steps to reproduce</div><ol>${d.stepsToReproduce.map((s) => html`<li><code style="font-size:13px">${s.replace(/^\d+\.\s*/, "")}</code></li>`)}</ol>
+        <div class="eyebrow">Expected</div><p>${d.expected}</p><div class="eyebrow">Actual</div><p>${d.actual}</p></div>
+        <div class="card"><div class="eyebrow">Actions</div>
+          <form method="post" action="/console/defects/${d.id}/verify"><label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off"><p><button>Re-run linked tests and verify fix</button></p></form>
+          <form method="post" action="/console/defects/${d.id}/move"><label>Move to</label><select name="status">${next.map((s) => html`<option>${s}</option>`)}</select><label>Note</label><input name="note"><p><button class="secondary">Update status</button></p></form>
+        </div></div>
+        <h2>Comments</h2>${comments.map((m) => html`<div class="card"><div class="muted" style="font-size:13px">${m.author} · ${m.createdAt.replace("T", " ").slice(0, 19)}</div>${m.body}</div>`)}
+        <form method="post" action="/console/defects/${d.id}/comment"><textarea name="body" rows="2" required></textarea><p><button class="secondary">Comment</button></p></form>
+        <h2>Evidence</h2><details><summary>Masked request/response logs</summary><pre>${JSON.stringify(d.evidence, null, 2).slice(0, 20000)}</pre></details>`,
+        c.req.query("m"),
+      ),
+    );
+  });
+  app.post("/defects/:id/move", async (c) => {
+    const b = await c.req.parseBody();
+    const d = await core.defects.transition(
+      c.var.ctx,
+      c.req.param("id"),
+      str(b.status) as DefectStatus,
+      opt(b.note),
+    );
+    return c.redirect(`/console/defects/${d.key}`);
+  });
+  app.post("/defects/:id/comment", async (c) => {
+    const b = await c.req.parseBody();
+    const d = await core.defects.get(c.var.ctx, c.req.param("id"));
+    await core.defects.comment(c.var.ctx, d.id, str(b.body));
+    return c.redirect(`/console/defects/${d.key}`);
+  });
+  app.post("/defects/:id/verify", async (c) => {
+    const b = await c.req.parseBody();
+    const v = await platform.verifyDefect(c.var.ctx, c.req.param("id"), { authHeader: opt(b.authHeader) });
+    return c.redirect(
+      `/console/defects/${v.defect.key}?m=${encodeURIComponent(v.passed ? "Fix verified: linked tests pass." : "Still failing: see the new run.")}`,
+    );
+  });
+
+  // ---------------- evidence ----------------
+  app.get("/evidence", async (c) => {
+    const ctx = c.var.ctx;
+    const [chain, records] = await Promise.all([core.evidence.verify(ctx), core.evidence.list(ctx)]);
+    return c.html(
+      page(
+        "Audit trail",
+        html`<p class="eyebrow">Evidence</p><h1>Audit trail</h1>
+        <div class="card">${chain.valid ? statusBadge("passed") : statusBadge("failed")} ${chain.valid ? `Intact: ${chain.count} signed, hash-chained records.` : `Broken at record ${chain.brokenAt?.seq}: ${chain.brokenAt?.reason}`} <span class="muted">Head <code>${chain.headHash.slice(0, 16)}</code></span></div>
+        <table><tr><th>#</th><th>When</th><th>Event</th><th>Subject</th><th>Actor</th><th>Hash</th></tr>
+        ${records
+          .slice(-200)
+          .reverse()
+          .map(
+            (r) =>
+              html`<tr><td>${r.seq}</td><td class="muted">${r.createdAt.replace("T", " ").slice(0, 19)}</td><td><code>${r.kind}</code></td><td><code>${r.subjectId}</code></td><td>${r.actor}</td><td><code>${r.hash.slice(0, 12)}</code></td></tr>`,
+          )}</table>`,
+      ),
+    );
+  });
+
+  return app;
+}
+
+function defectTable(defects: Awaited<ReturnType<Platform["core"]["defects"]["list"]>>): Raw {
+  if (!defects.length) return raw(`<p class="muted">No defects. ${esc("")}</p>`);
+  return html`<table><tr><th>Key</th><th>Status</th><th>Severity</th><th>Title</th><th>Seen</th></tr>
+  ${defects.map((d) => html`<tr><td><a href="/console/defects/${d.key}"><code>${d.key}</code></a></td><td>${statusBadge(d.status)}</td><td>${statusBadge(d.severity)}</td><td>${d.title}</td><td>${d.occurrences}×</td></tr>`)}</table>`;
+}
