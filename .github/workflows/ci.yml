@@ -24,7 +24,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
@@ -34,7 +34,7 @@ jobs:
       - name: Smoke test the image (production mode against Postgres)
         run: |
           docker run -d --name qv --network host \
-            -e DATABASE_URL=postgres://postgres:ci-only-password@127.0.0.1:5432/postgres \
+            -e DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
             -e EVIDENCE_SIGNING_KEY="$(openssl rand -base64 48)" -e SECRETS_KEY="$(openssl rand -base64 48)" \
             -e QUALVANE_SETUP_TOKEN=ci-only qualvane:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4000/ready && break; sleep 2; done
