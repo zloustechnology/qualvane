@@ -33,20 +33,31 @@ export class ChangeReviews {
   async review(
     ctx: OrgContext,
     projectId: string,
-    input: { title: string; description?: string | undefined; diff: string },
+    input: { title: string; description?: string | undefined; diff: string; repo?: string | undefined },
   ): Promise<ChangeReview> {
     requireScope(ctx, "write");
     if (!input.diff.includes("diff --git"))
       throw new ValidationError("diff must be unified diff output (git diff)");
     await this.platform.core.projects.get(ctx, projectId);
     const cases = await this.platform.core.testCases.list(ctx, { projectId, status: "approved" });
-    const r = await reviewChange(this.platform.llm, {
+    const base = await reviewChange(this.platform.llm, {
       title: input.title,
       ...(input.description ? { description: input.description } : {}),
       diff: input.diff,
       cases,
       orgId: ctx.orgId,
     });
+    let r: Omit<ChangeReview, "id" | "projectId" | "createdAt"> = base;
+    if (input.repo) {
+      const enriched = await this.platform.knowledge.enrichChangeReview(
+        ctx,
+        { ...base, id: "", projectId, createdAt: "" },
+        input.repo,
+        input.diff,
+      );
+      const { id: _i, projectId: _p, createdAt: _c, ...rest } = enriched;
+      r = rest;
+    }
     const rows = await this.platform.core.db.query<Row>(
       "INSERT INTO change_reviews (id, org_id, project_id, title, review) VALUES ($1,$2,$3,$4,$5) RETURNING *",
       [newId("chg"), ctx.orgId, projectId, input.title, JSON.stringify(r)],

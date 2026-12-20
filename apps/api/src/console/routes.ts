@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { NetOptions } from "../net.js";
 import { type ConsoleEnv, type LoginLimiter, mountAuth } from "./auth.js";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
+import { mountKnowledge } from "./knowledge.js";
 import { mountTeam } from "./team.js";
 
 type Env = ConsoleEnv;
@@ -45,6 +46,7 @@ export function createConsole(
 
   mountAuth(app, platform, opts);
   mountTeam(app, platform, opts);
+  mountKnowledge(app, platform);
 
   app.onError((err, c) =>
     c.html(
@@ -118,7 +120,7 @@ export function createConsole(
     return c.html(
       page(
         p.name,
-        html`<p class="eyebrow">Project</p><h1>${p.name}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"}</p>
+        html`<p class="eyebrow">Project</p><h1>${p.name}</h1><p class="muted">Target <code>${p.baseUrl ?? "not set"}</code> · API spec ${p.openapi ? "imported" : "missing"} · <a href="/console/projects/${p.id}/learn">Learn stories, code and existing tests</a></p>
         <div class="grid g4">
           <div class="card"><div class="eyebrow">Requirements</div><div class="stat">${reqs.length}</div></div>
           <div class="card"><div class="eyebrow">Approved tests</div><div class="stat">${approved.length}</div></div>

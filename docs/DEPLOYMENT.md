@@ -105,7 +105,7 @@ The app reads the client address from the socket, and from `X-Forwarded-For` onl
 
 ## Moving a customer to a private host
 
-For a bank or insurer that needs its own infrastructure, network restrictions or data residency:
+For a customer (for example a bank, insurer or healthcare company) that needs its own infrastructure, network restrictions or data residency:
 
 1. Copy `infra/aws/envs/private-example` to `envs/<customer>`, set `customer`, `customer_cidrs`, `region` and `image` (the current image from ECR), and the state key. `terraform init` and `apply` as in the go-live steps, add the DNS records for `<customer>.qualvane.com`, apply again with `certificate_validated=true`. The new host has its own database and its own keys.
 2. Export from the shared host. In an ECS task on the shared cluster (or any machine with database access), with a strong passphrase of 16+ characters:

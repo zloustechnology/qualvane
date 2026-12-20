@@ -671,5 +671,101 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
     (a) => safe(() => platform.schedules.list(ctx, a.projectId)),
   );
 
+  // ---------------- knowledge ----------------
+
+  const fileInput = {
+    filename: z
+      .string()
+      .describe(
+        "Name with extension; decides the parser (.csv .xlsx .docx .md .txt .html .feature .json, test code)",
+      ),
+    text: z.string().optional().describe("File content for text files"),
+    contentBase64: z.string().optional().describe("File content as base64, for .xlsx and .docx"),
+  };
+
+  server.registerTool(
+    "import_stories",
+    {
+      description:
+        "Import user stories or requirements from a file when the team has no Jira: a tracker export or spreadsheet (CSV/XLSX), or a requirements document (Word, Markdown, text, HTML, Gherkin). Duplicates are skipped. Set review to score each story.",
+      inputSchema: { projectId: z.string(), ...fileInput, review: z.boolean().optional() },
+    },
+    ({ projectId, review, ...file }) =>
+      safe(() => platform.knowledge.importStoryFile(ctx, projectId, file, { review: review ?? false })),
+  );
+
+  server.registerTool(
+    "index_repo",
+    {
+      description:
+        "Teach the platform a code base: send source files of one repository. It learns endpoints, outbound calls, data models, events, validation rules and existing tests, and keeps only those facts (not the code). Call once per repo; repos of the same project are linked automatically.",
+      inputSchema: {
+        projectId: z.string(),
+        repo: z.string().describe("Repository name, e.g. payments-api"),
+        files: z.array(z.object({ path: z.string(), content: z.string() })).max(20_000),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const r = await platform.knowledge.addRepo(ctx, a.projectId, { name: a.repo });
+        return platform.knowledge.indexFiles(ctx, r.id, a.files);
+      }),
+  );
+
+  server.registerTool(
+    "get_knowledge",
+    {
+      description:
+        "What the platform knows about a project's code: repos, cross-repo links (HTTP, events, shared models), untested endpoints and enforced rules.",
+      inputSchema: { projectId: z.string() },
+      annotations: ro,
+    },
+    (a) => safe(() => platform.knowledge.graph(ctx, a.projectId)),
+  );
+
+  server.registerTool(
+    "integration_impact",
+    {
+      description:
+        "Before merging a change to one repo, ask which other repos it affects and whether an integration or contract test is needed. Pass the unified diff (git diff).",
+      inputSchema: { projectId: z.string(), repo: z.string(), diff: z.string() },
+      annotations: ro,
+    },
+    (a) => safe(() => platform.knowledge.integrationImpact(ctx, a.projectId, a.repo, a.diff)),
+  );
+
+  server.registerTool(
+    "suggest_tests_from_code",
+    {
+      description:
+        "Create draft API test cases for endpoints found in the code that no existing test exercises.",
+      inputSchema: { projectId: z.string() },
+    },
+    (a) => safe(() => platform.knowledge.suggestTestsForGaps(ctx, a.projectId)),
+  );
+
+  server.registerTool(
+    "import_tests",
+    {
+      description:
+        "Migrate existing tests: Postman collections, Playwright/Cypress/Selenium code, Gherkin features, TestRail/Xray/Zephyr exports and Excel test plans. Duplicates are removed and tests are linked to stories by key. Imported tests start as drafts unless approve is true.",
+      inputSchema: {
+        projectId: z.string(),
+        files: z.array(z.object(fileInput)).min(1).max(200),
+        approve: z.boolean().optional(),
+      },
+    },
+    (a) =>
+      safe(async () => {
+        const r = await platform.knowledge.importTests(ctx, a.projectId, a.files, {
+          approve: a.approve ?? false,
+        });
+        return {
+          ...r,
+          cases: r.cases.map((c) => ({ id: c.id, title: c.title, type: c.type, status: c.status })),
+        };
+      }),
+  );
+
   return server;
 }

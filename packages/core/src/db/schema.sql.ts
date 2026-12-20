@@ -310,4 +310,22 @@ CREATE INDEX webhook_deliveries_hook ON webhook_deliveries (webhook_id, created_
     id: "0008_ip_allowlist",
     sql: `ALTER TABLE orgs ADD COLUMN ip_allowlist JSONB;`,
   },
+  {
+    id: "0009_knowledge",
+    sql: `
+CREATE TABLE repos (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  name TEXT NOT NULL,
+  url TEXT,
+  default_branch TEXT,
+  facts JSONB,
+  indexed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (project_id, name)
+);
+CREATE INDEX repos_org ON repos (org_id, project_id);
+`,
+  },
 ];

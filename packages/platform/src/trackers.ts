@@ -37,12 +37,34 @@ export const JiraConnect = z.object({
   issueType: z.string().optional(),
   autoCreate: z.boolean().default(true),
 });
-export const TrackerConnect = z.discriminatedUnion("system", [GitHubConnect, JiraConnect]);
+/** Story sources (import only; defects stay in the built-in tracker or Jira/GitHub). */
+export const AzureDevOpsConnect = z.object({
+  system: z.literal("azure_devops"),
+  orgUrl: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith("https://"), "Azure DevOps URL must be https"),
+  project: z.string().min(1),
+  token: z.string().min(1),
+});
+export const LinearConnect = z.object({
+  system: z.literal("linear"),
+  teamKey: z.string().min(1),
+  apiKey: z.string().min(1),
+});
+export const TrackerConnect = z.discriminatedUnion("system", [
+  GitHubConnect,
+  JiraConnect,
+  AzureDevOpsConnect,
+  LinearConnect,
+]);
 export type TrackerConnect = z.infer<typeof TrackerConnect>;
+
+const DEFECT_TRACKERS = ["github", "jira"];
 
 interface Row {
   id: string;
-  system: "github" | "jira";
+  system: string;
   config: Record<string, unknown>;
   secret_enc: string;
   auto_create: boolean;
@@ -71,10 +93,20 @@ export class TrackerSync {
     const { secret, config } =
       c.system === "github"
         ? { secret: c.token, config: { owner: c.owner, repo: c.repo, labels: c.labels } }
-        : {
-            secret: c.apiToken,
-            config: { baseUrl: c.baseUrl, email: c.email, projectKey: c.projectKey, issueType: c.issueType },
-          };
+        : c.system === "jira"
+          ? {
+              secret: c.apiToken,
+              config: {
+                baseUrl: c.baseUrl,
+                email: c.email,
+                projectKey: c.projectKey,
+                issueType: c.issueType,
+              },
+            }
+          : c.system === "azure_devops"
+            ? { secret: c.token, config: { orgUrl: c.orgUrl, project: c.project } }
+            : { secret: c.apiKey, config: { teamKey: c.teamKey } };
+    const autoCreate = c.system === "github" || c.system === "jira" ? c.autoCreate : false;
     await this.platform.core.db.query(
       `INSERT INTO integrations (id, org_id, project_id, system, config, secret_enc, auto_create) VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (project_id, system) DO UPDATE SET config=EXCLUDED.config, secret_enc=EXCLUDED.secret_enc, auto_create=EXCLUDED.auto_create`,
@@ -85,10 +117,10 @@ export class TrackerSync {
         c.system,
         JSON.stringify(config),
         this.box.seal(secret),
-        c.autoCreate,
+        autoCreate,
       ],
     );
-    return { system: c.system, autoCreate: c.autoCreate };
+    return { system: c.system, autoCreate };
   }
 
   async list(
@@ -119,32 +151,49 @@ export class TrackerSync {
       "SELECT * FROM integrations WHERE org_id=$1 AND project_id=$2",
       [ctx.orgId, projectId],
     );
-    return rows.map((r) => {
-      const secret = this.box.open(r.secret_enc);
-      const cfg = r.config as Record<string, string>;
-      const tracker: ExternalTracker =
-        r.system === "github"
-          ? new GitHubIssuesTracker(
-              {
-                owner: cfg.owner!,
-                repo: cfg.repo!,
-                token: secret,
-                ...(cfg.labels ? { labels: cfg.labels as unknown as string[] } : {}),
-              },
-              this.f,
-            )
-          : new JiraTracker(
-              {
-                baseUrl: cfg.baseUrl!,
-                email: cfg.email!,
-                apiToken: secret,
-                projectKey: cfg.projectKey!,
-                ...(cfg.issueType ? { issueType: cfg.issueType } : {}),
-              },
-              this.f,
-            );
-      return { tracker, autoCreate: r.auto_create };
-    });
+    return rows
+      .filter((r) => DEFECT_TRACKERS.includes(r.system))
+      .map((r) => {
+        const secret = this.box.open(r.secret_enc);
+        const cfg = r.config as Record<string, string>;
+        const tracker: ExternalTracker =
+          r.system === "github"
+            ? new GitHubIssuesTracker(
+                {
+                  owner: cfg.owner!,
+                  repo: cfg.repo!,
+                  token: secret,
+                  ...(cfg.labels ? { labels: cfg.labels as unknown as string[] } : {}),
+                },
+                this.f,
+              )
+            : new JiraTracker(
+                {
+                  baseUrl: cfg.baseUrl!,
+                  email: cfg.email!,
+                  apiToken: secret,
+                  projectKey: cfg.projectKey!,
+                  ...(cfg.issueType ? { issueType: cfg.issueType } : {}),
+                },
+                this.f,
+              );
+        return { tracker, autoCreate: r.auto_create };
+      });
+  }
+
+  /** Config and opened secret of a connection, for story import (Azure DevOps, Linear, Confluence via Jira). */
+  async connection(
+    ctx: OrgContext,
+    projectId: string,
+    system: string,
+  ): Promise<{ config: Record<string, string>; secret: string }> {
+    const rows = await this.platform.core.db.query<Row>(
+      "SELECT * FROM integrations WHERE org_id=$1 AND project_id=$2 AND system=$3",
+      [ctx.orgId, projectId, system],
+    );
+    const r = rows[0];
+    if (!r) throw new ValidationError(`no ${system} connection for this project; connect it first`);
+    return { config: r.config as Record<string, string>, secret: this.box.open(r.secret_enc) };
   }
 
   async github(ctx: OrgContext, projectId: string): Promise<GitHubIssuesTracker> {

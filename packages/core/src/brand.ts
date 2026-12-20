@@ -5,7 +5,7 @@
 export const BRAND = {
   name: "Qualvane",
   tagline: "Quality at the speed of AI",
-  descriptor: "The verification platform for AI-built, regulated software",
+  descriptor: "The verification platform for AI-built software",
   cliName: "qualvane",
   mcpServerName: "qualvane",
   colors: {

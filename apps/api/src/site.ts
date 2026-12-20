@@ -6,12 +6,28 @@ const c = BRAND.colors;
 
 const FEATURES: [string, string][] = [
   [
+    "Learns your product",
+    "Reads every repository: endpoints, calls between services, data models, events, business rules and existing tests. It keeps the facts, never your source code.",
+  ],
+  [
     "Requirements review",
-    "Scores stories for clarity, testability and edge cases before code is written, and drafts acceptance criteria.",
+    "Scores stories for clarity, testability and edge cases before code is written, checks them against the rules your code already enforces, and drafts acceptance criteria.",
+  ],
+  [
+    "Works with or without Jira",
+    "Bring stories from Jira, Azure DevOps, Linear, GitHub or Confluence, or simply upload an Excel sheet, CSV export or Word requirements document.",
   ],
   [
     "Change review",
     "Reads each pull request, flags risky changes to money, auth and data, and picks the tests that matter for it.",
+  ],
+  [
+    "Many repositories, one picture",
+    "Knows which services call which. When a change breaks a contract another team depends on, it says so and asks for the integration test.",
+  ],
+  [
+    "Keeps the tests you have",
+    "Migrates Postman, Playwright, Cypress, Selenium, Gherkin, TestRail, Xray and Excel test plans, removes duplicates and links them to stories.",
   ],
   [
     "Tests written by agents",
@@ -19,7 +35,7 @@ const FEATURES: [string, string][] = [
   ],
   [
     "Test data and mocks",
-    "Consistent synthetic banking and insurance data, stateful mocks of any API, all callable by agents over MCP.",
+    "Realistic, consistent synthetic data for any domain (with a ready-made banking pack), stateful mocks of any API, all callable by agents over MCP.",
   ],
   [
     "Defects that close themselves",
@@ -27,7 +43,7 @@ const FEATURES: [string, string][] = [
   ],
   [
     "Audit-ready evidence",
-    "Every run, approval and AI decision lands in a signed, hash-chained record your auditors can check.",
+    "Every run, approval and AI decision lands in a signed, hash-chained record, ready for customers, auditors and regulated industries such as finance.",
   ],
 ];
 
@@ -66,8 +82,9 @@ footer{padding:32px 0;color:${c.muted};font-size:14px;border-top:1px solid ${c.l
 ${opts.contactEmail ? `<a class="cta" href="mailto:${esc(opts.contactEmail)}?subject=${encodeURIComponent(`${BRAND.name} early access`)}">Request early access</a><a class="cta ghost" href="#how">See how it works</a>` : `<a class="cta" href="#how">See how it works</a>`}</div></div>
 <section><div class="wrap"><h2>One platform from requirement to release</h2><div class="grid">${features}</div></div></section>
 <section class="band" id="how"><div class="wrap"><h2>Built for agents and people</h2>
-<ol><li>Coding agents call ${esc(BRAND.name)} over MCP to verify a change before they open a pull request.</li>
-<li>QA leads review and approve what the agents wrote, in the console or in Jira.</li>
+<ol><li>${esc(BRAND.name)} learns your stories, your code and the tests you already have, in an afternoon.</li>
+<li>Coding agents call ${esc(BRAND.name)} over MCP to verify a change before they open a pull request.</li>
+<li>QA leads review and approve what the agents wrote, in the console or in their tracker.</li>
 <li>Every release carries a signed record of what was tested, what failed and who approved it.</li></ol></div></section>
 <footer><div class="wrap">© ${new Date().getUTCFullYear()} ${esc(BRAND.name)}. ${esc(BRAND.tagline)}.</div></footer>
 </body></html>`;

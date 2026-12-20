@@ -21,6 +21,7 @@ describe("public site and health", () => {
       expect(res.status).toBe(200);
       const page = await res.text();
       expect(page).toContain(BRAND.tagline);
+      expect(page).toContain("Works with or without Jira");
       expect(page).toContain('<link rel="canonical" href="https://qualvane.com">');
       expect(page).not.toContain("mailto:"); // no contact address configured
       expect(page.match(/href="\/console\/login"/g)?.length).toBe(1); // one sign-in button, in the header

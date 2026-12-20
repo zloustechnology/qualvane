@@ -8,7 +8,8 @@ Source: the research and product design doc (Claude Doc "AI-native testing platf
 
 One agent-native platform that:
 
-1. Scores the quality of each requirement (Jira story / business case) before code is written.
+0. Learns the customer's product: stories from any tracker or document, every code repository (endpoints, service-to-service calls, data models, events, business rules, existing tests) and the tests they already have.
+1. Scores the quality of each requirement (story / business case, from any source) before code is written, checked against the rules the code already enforces.
 2. Reviews each code change and runs built-in scanners, producing a risk map.
 3. Decides what to test, across test types, for each change ("Quality Brain").
 4. Creates test cases (readable) and automated tests (plain Playwright / TypeScript code in the customer's repo).
@@ -19,11 +20,21 @@ One agent-native platform that:
 
 Every capability is a typed API endpoint **and** an MCP tool **and** a CLI command. The web console is for people to review, approve and see evidence.
 
-## 2. Who it is for (launch market)
+## 2. Who it is for
 
-- Regulated financial software: banks, insurers, fintechs, and vendors selling to them, 50 to 500 engineers, adopting AI coding agents, QA team cannot keep up.
+Any software team of 50 to 500 engineers that is adopting AI coding agents and whose QA cannot keep up. The product is industry-neutral.
+
+- First go-to-market focus: regulated industries, where evidence and audit trails matter most (finance: banks, insurers, fintechs and their vendors). Finance is a launch focus, not a limit.
 - Buyer: VP Engineering or Head of QA. Users: QA leads, developers, coding agents (Claude Code, Copilot, Cursor) via MCP.
 - Second market: telecom BSS/OSS vendors and operators.
+
+## 2a. Learning the customer (no Jira required)
+
+- **Stories:** Jira, GitHub Issues, Azure DevOps Boards, Linear, Confluence pages, or uploaded files: CSV/Excel tracker exports and spreadsheets, Word/Markdown/text/HTML requirement documents, Gherkin features. Stories, numbered requirements and "the system shall" statements are extracted; duplicates are skipped.
+- **Code:** each repository is indexed from GitHub (tarball) or by the CLI where the code lives (`qualvane learn`). Only facts are stored, never source: endpoints (Express/Hono/Fastify/Nest/Next, Spring/JAX-RS, ASP.NET, FastAPI/Flask/Django, Go, OpenAPI files), outbound HTTP calls, data models (SQL, Prisma, JPA, SQLAlchemy/Django), events (Kafka, Rabbit, SQS listeners), validation and business rules, and existing tests with the endpoints they exercise.
+- **Many repos:** repos of a project are linked (HTTP call to endpoint, event producer to consumer, shared models). A change to one end of a link raises a contract or integration finding with a suggested test.
+- **Existing tests:** Postman collections, Playwright/Cypress/Selenium code, Gherkin, TestRail/Xray/Zephyr exports and Excel test plans become test cases (runnable steps where possible, manual cases marked for review otherwise), deduplicated and linked to stories by key.
+- **Use of the knowledge:** story reviews cite rules and endpoints from the code; draft tests are created for untested endpoints; change reviews include cross-repo impact.
 
 ## 3. Wedge we sell first
 

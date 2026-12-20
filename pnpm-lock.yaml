@@ -84,6 +84,9 @@ importers:
       '@qualvane/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@qualvane/knowledge':
+        specifier: workspace:*
+        version: link:../../packages/knowledge
       '@qualvane/runner':
         specifier: workspace:*
         version: link:../../packages/runner
@@ -163,6 +166,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/knowledge:
+    dependencies:
+      '@qualvane/core':
+        specifier: workspace:*
+        version: link:../core
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/mock:
     dependencies:
       '@qualvane/core':
@@ -186,6 +201,9 @@ importers:
       '@qualvane/integrations':
         specifier: workspace:*
         version: link:../integrations
+      '@qualvane/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
       '@qualvane/mock':
         specifier: workspace:*
         version: link:../mock

@@ -27,6 +27,7 @@ COPY apps/mcp/package.json apps/mcp/
 COPY packages/agents/package.json packages/agents/
 COPY packages/core/package.json packages/core/
 COPY packages/integrations/package.json packages/integrations/
+COPY packages/knowledge/package.json packages/knowledge/
 COPY packages/mock/package.json packages/mock/
 COPY packages/platform/package.json packages/platform/
 COPY packages/runner/package.json packages/runner/
