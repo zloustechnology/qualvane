@@ -1,0 +1,279 @@
+import { z } from "zod";
+
+export const Id = z.string().min(1);
+
+export const ApiKeyScope = z.enum(["read", "write", "run", "admin"]);
+export type ApiKeyScope = z.infer<typeof ApiKeyScope>;
+
+export const Project = z.object({
+  id: Id,
+  orgId: Id,
+  name: z.string().min(1),
+  baseUrl: z.string().url().nullable(),
+  openapi: z.unknown().nullable(),
+  createdAt: z.string(),
+});
+export type Project = z.infer<typeof Project>;
+
+export const CreateProjectInput = z.object({
+  name: z.string().min(1).max(200),
+  baseUrl: z.string().url().optional(),
+});
+
+// ---------- Requirements ----------
+
+export const RequirementSource = z.enum(["manual", "jira", "linear", "github", "azure_devops"]);
+
+export const Requirement = z.object({
+  id: Id,
+  orgId: Id,
+  projectId: Id,
+  title: z.string(),
+  description: z.string(),
+  acceptanceCriteria: z.string().nullable(),
+  source: RequirementSource,
+  externalKey: z.string().nullable(),
+  latestScore: z.number().nullable(),
+  createdAt: z.string(),
+});
+export type Requirement = z.infer<typeof Requirement>;
+
+export const CreateRequirementInput = z.object({
+  projectId: Id,
+  title: z.string().min(1).max(500),
+  description: z.string().max(50_000).default(""),
+  acceptanceCriteria: z.string().max(50_000).optional(),
+  source: RequirementSource.default("manual"),
+  externalKey: z.string().optional(),
+});
+
+export const RequirementCheck = z.enum([
+  "clarity",
+  "completeness",
+  "testability",
+  "business_fit",
+  "consistency",
+  "edge_cases",
+  "non_functional",
+  "compliance",
+  "dependencies",
+]);
+export type RequirementCheck = z.infer<typeof RequirementCheck>;
+
+export const Severity = z.enum(["low", "medium", "high", "critical"]);
+export type Severity = z.infer<typeof Severity>;
+
+export const ReviewFinding = z.object({
+  check: RequirementCheck,
+  severity: Severity,
+  quote: z.string().describe("Exact text from the requirement this finding refers to, or empty if about something missing"),
+  problem: z.string(),
+  suggestion: z.string(),
+});
+
+export const GherkinScenario = z.object({
+  title: z.string(),
+  given: z.array(z.string()).min(1),
+  when: z.array(z.string()).min(1),
+  then: z.array(z.string()).min(1),
+});
+export type GherkinScenario = z.infer<typeof GherkinScenario>;
+
+/** Structured output of the requirements review agent. */
+export const RequirementReviewOutput = z.object({
+  score: z.number().int().min(0).max(100),
+  summary: z.string(),
+  findings: z.array(ReviewFinding),
+  proposedDescription: z.string(),
+  acceptanceCriteria: z.array(GherkinScenario),
+});
+export type RequirementReviewOutput = z.infer<typeof RequirementReviewOutput>;
+
+export const RequirementReview = RequirementReviewOutput.extend({
+  id: Id,
+  requirementId: Id,
+  model: z.string(),
+  createdAt: z.string(),
+});
+export type RequirementReview = z.infer<typeof RequirementReview>;
+
+// ---------- Test cases ----------
+
+export const TestType = z.enum(["functional", "api", "performance", "security", "accessibility", "uat"]);
+export const TestCaseStatus = z.enum(["draft", "approved", "rejected", "retired"]);
+export type TestCaseStatus = z.infer<typeof TestCaseStatus>;
+
+export const HttpMethod = z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+
+/** A single HTTP step of an API test case. Values may contain {{var}} placeholders. */
+export const ApiStep = z.object({
+  name: z.string(),
+  method: HttpMethod,
+  path: z.string().describe("Path with params filled in or as {{var}} placeholders, e.g. /accounts/{{accountId}}"),
+  headers: z.record(z.string(), z.string()).default({}),
+  query: z.record(z.string(), z.string()).default({}),
+  body: z.unknown().optional(),
+  expect: z.object({
+    status: z.union([z.number().int(), z.array(z.number().int())]),
+    /** JSON schema the response body must satisfy (subset supported by the runner). */
+    bodySchema: z.unknown().optional(),
+    /** Simple JSON-path-like equality checks: { "$.currency": "EUR" } */
+    bodyEquals: z.record(z.string(), z.unknown()).default({}),
+  }),
+  /** Save values from the response for later steps: { accountId: "$.id" } */
+  capture: z.record(z.string(), z.string()).default({}),
+});
+export type ApiStep = z.infer<typeof ApiStep>;
+
+export const ApiTestDefinition = z.object({
+  kind: z.literal("api"),
+  steps: z.array(ApiStep).min(1),
+});
+export type ApiTestDefinition = z.infer<typeof ApiTestDefinition>;
+
+export const ManualTestDefinition = z.object({
+  kind: z.literal("manual"),
+  scenario: GherkinScenario,
+});
+
+export const TestDefinition = z.discriminatedUnion("kind", [ApiTestDefinition, ManualTestDefinition]);
+export type TestDefinition = z.infer<typeof TestDefinition>;
+
+export const TestCase = z.object({
+  id: Id,
+  orgId: Id,
+  projectId: Id,
+  requirementId: Id.nullable(),
+  title: z.string(),
+  intent: z.string(),
+  type: TestType,
+  status: TestCaseStatus,
+  priority: z.enum(["p0", "p1", "p2", "p3"]),
+  tags: z.array(z.string()),
+  definition: TestDefinition,
+  origin: z.enum(["openapi", "requirement", "llm", "manual", "defect"]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type TestCase = z.infer<typeof TestCase>;
+
+export const UpdateTestCaseInput = z.object({
+  title: z.string().optional(),
+  intent: z.string().optional(),
+  status: TestCaseStatus.optional(),
+  priority: z.enum(["p0", "p1", "p2", "p3"]).optional(),
+  tags: z.array(z.string()).optional(),
+  definition: TestDefinition.optional(),
+});
+
+// ---------- Runs ----------
+
+export const RunStatus = z.enum(["queued", "running", "passed", "failed", "error"]);
+export const RunTrigger = z.enum(["manual", "agent", "pr", "schedule", "defect_verification"]);
+
+export const Run = z.object({
+  id: Id,
+  orgId: Id,
+  projectId: Id,
+  trigger: RunTrigger,
+  status: RunStatus,
+  targetUrl: z.string(),
+  summary: z.object({ total: z.number(), passed: z.number(), failed: z.number(), errored: z.number() }),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+export type Run = z.infer<typeof Run>;
+
+export const ResultStatus = z.enum(["passed", "failed", "error", "skipped"]);
+export type ResultStatus = z.infer<typeof ResultStatus>;
+
+export const StepLog = z.object({
+  step: z.string(),
+  request: z.object({ method: z.string(), url: z.string(), headers: z.record(z.string(), z.string()), body: z.unknown().optional() }),
+  response: z
+    .object({ status: z.number(), headers: z.record(z.string(), z.string()), body: z.unknown().optional(), durationMs: z.number() })
+    .nullable(),
+  assertions: z.array(z.object({ name: z.string(), ok: z.boolean(), expected: z.unknown(), actual: z.unknown() })),
+  error: z.string().nullable(),
+});
+export type StepLog = z.infer<typeof StepLog>;
+
+export const TriageCategory = z.enum(["product_defect", "flaky", "environment", "test_needs_update", "unknown"]);
+export type TriageCategory = z.infer<typeof TriageCategory>;
+
+export const RunResult = z.object({
+  id: Id,
+  runId: Id,
+  testCaseId: Id,
+  status: ResultStatus,
+  attempts: z.number().int(),
+  durationMs: z.number(),
+  logs: z.array(StepLog),
+  failureSignature: z.string().nullable(),
+  triage: z.object({ category: TriageCategory, reason: z.string() }).nullable(),
+  defectId: Id.nullable(),
+});
+export type RunResult = z.infer<typeof RunResult>;
+
+// ---------- Defects ----------
+
+export const DefectStatus = z.enum(["new", "triaged", "in_progress", "fixed", "verified", "closed", "reopened"]);
+export type DefectStatus = z.infer<typeof DefectStatus>;
+
+export const Defect = z.object({
+  id: Id,
+  orgId: Id,
+  projectId: Id,
+  key: z.string().describe("Human key, e.g. DEF-12"),
+  title: z.string(),
+  status: DefectStatus,
+  severity: Severity,
+  signature: z.string(),
+  stepsToReproduce: z.array(z.string()),
+  expected: z.string(),
+  actual: z.string(),
+  evidence: z.unknown(),
+  testCaseIds: z.array(Id),
+  owner: z.string().nullable(),
+  externalLinks: z.array(z.object({ system: z.string(), key: z.string(), url: z.string() })),
+  occurrences: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Defect = z.infer<typeof Defect>;
+
+export const DefectComment = z.object({
+  id: Id,
+  defectId: Id,
+  author: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+});
+
+// ---------- Evidence ----------
+
+export const EvidenceKind = z.enum([
+  "run.completed",
+  "testcase.approved",
+  "testcase.rejected",
+  "requirement.reviewed",
+  "defect.created",
+  "defect.transitioned",
+  "ai.decision",
+]);
+export type EvidenceKind = z.infer<typeof EvidenceKind>;
+
+export const EvidenceRecord = z.object({
+  id: Id,
+  orgId: Id,
+  seq: z.number().int(),
+  kind: EvidenceKind,
+  subjectId: z.string(),
+  actor: z.string(),
+  payload: z.unknown(),
+  prevHash: z.string(),
+  hash: z.string(),
+  signature: z.string(),
+  createdAt: z.string(),
+});
+export type EvidenceRecord = z.infer<typeof EvidenceRecord>;

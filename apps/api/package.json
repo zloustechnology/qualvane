@@ -1,0 +1,8 @@
+{
+  "name": "@vlayer/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {"@vlayer/core":"workspace:*","@vlayer/agents":"workspace:*","@vlayer/mock":"workspace:*","@vlayer/runner":"workspace:*","hono":"^5.0.3","@hono/node-server":"^2.1.13","zod":"^4.6.7"}
+}

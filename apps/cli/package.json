@@ -1,0 +1,8 @@
+{
+  "name": "@vlayer/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {"commander":"^15.1.0"}
+}

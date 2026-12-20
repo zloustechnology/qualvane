@@ -1,0 +1,33 @@
+{
+  "name": "vlayer",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "demo": "tsx scripts/demo.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@vlayer/agents": "workspace:*",
+    "@vlayer/api": "workspace:*",
+    "@vlayer/core": "workspace:*",
+    "@vlayer/demo-bank": "workspace:*",
+    "@vlayer/mock": "workspace:*",
+    "@vlayer/runner": "workspace:*"
+  }
+}
