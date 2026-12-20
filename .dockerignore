@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+.git
+.data
+.env
+.env.*
+!.env.example
+coverage
+out
+dist
+*.sarif

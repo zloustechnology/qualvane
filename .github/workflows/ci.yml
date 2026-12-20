@@ -17,3 +17,16 @@ jobs:
       - run: pnpm check
       - run: pnpm demo
       - run: npx tsx apps/cli/src/main.ts scan . --sarif qualvane.sarif
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t qualvane:ci .
+      - name: Smoke test the image
+        run: |
+          docker run -d --name qv -p 4000:4000 -e EVIDENCE_SIGNING_KEY=ci-only -e QUALVANE_SETUP_TOKEN=ci-only qualvane:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:4000/ | grep -q "Quality at the speed of AI"
+          docker exec qv node -e "require('fs').accessSync(process.env.CHROME_PATH)"
+          docker stop qv

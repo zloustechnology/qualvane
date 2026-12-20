@@ -16,8 +16,10 @@ import {
 } from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { createConsole } from "./console/routes.js";
+import { createSite } from "./site.js";
 
 type Env = { Variables: { ctx: OrgContext } };
 
@@ -31,6 +33,10 @@ const RunInput = z.object({
 export interface AppOptions {
   /** Required to run first-time setup in the console when set (always set it in production). */
   setupToken?: string | undefined;
+  /** Canonical public URL, e.g. https://qualvane.com. */
+  publicUrl?: string | undefined;
+  /** Shown on the landing page as the early-access contact. Hidden when unset. */
+  contactEmail?: string | undefined;
 }
 
 export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> {
@@ -49,9 +55,37 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
     return c.json({ error: "internal_error" }, 500);
   });
 
+  app.use(
+    "*",
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:"],
+        scriptSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+        baseUri: ["'none'"],
+      },
+      strictTransportSecurity: "max-age=31536000; includeSubDomains",
+      referrerPolicy: "strict-origin-when-cross-origin",
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  /** Liveness: the process is up. */
   app.get("/health", (c) => c.json({ ok: true, name: BRAND.name }));
+  /** Readiness: the database answers. Load balancers should route only to ready instances. */
+  app.get("/ready", async (c) => {
+    try {
+      await core.db.query("SELECT 1");
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ ok: false }, 503);
+    }
+  });
   app.route("/console", createConsole(platform, opts));
-  app.get("/", (c) => c.redirect("/console"));
+  app.route("/", createSite(opts));
   app.get("/openapi.json", (c) => c.json(openApiDocument()));
 
   app.use("/v1/*", async (c, next) => {

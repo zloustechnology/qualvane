@@ -49,7 +49,7 @@ export function createConsole(
     c.html(
       layout(
         "Error",
-        html`<h1>Something went wrong</h1><pre>${err.message}</pre><p><a href="javascript:history.back()">Back</a></p>`,
+        html`<h1>Something went wrong</h1><pre>${err.message}</pre><p><a href="/console">Back to the console</a></p>`,
       ),
       400,
     ),
