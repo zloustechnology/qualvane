@@ -222,6 +222,29 @@ export function createApp(platform: Platform): Hono<Env> {
     return c.json(await platform.generateUiTest(c.var.ctx, c.req.param("id"), body), 201);
   });
 
+  // Performance (load test of an API flow)
+  app.post("/v1/projects/:id/performance", async (c) => {
+    const body = z
+      .object({
+        fromTestCaseId: z.string().optional(),
+        steps: z.array(z.unknown()).optional(),
+        virtualUsers: z.number().int().min(1).max(200).optional(),
+        durationSec: z.number().min(1).max(600).optional(),
+        rampUpSec: z.number().min(0).max(300).optional(),
+        thresholds: z
+          .object({
+            p95Ms: z.number().positive().optional(),
+            errorRatePct: z.number().min(0).max(100).optional(),
+            minRps: z.number().min(0).optional(),
+          })
+          .optional(),
+        targetUrl: z.string().url().optional(),
+        authHeader: z.string().optional(),
+      })
+      .parse(await c.req.json());
+    return c.json(await platform.checkPerformance(c.var.ctx, c.req.param("id"), body), 201);
+  });
+
   // Accessibility (axe-core, WCAG)
   app.post("/v1/projects/:id/accessibility", async (c) => {
     const body = z

@@ -177,6 +177,23 @@ export const UiTestDefinition = z.object({
 });
 export type UiTestDefinition = z.infer<typeof UiTestDefinition>;
 
+/** Load test of an API flow: virtual users repeat the steps for a duration; thresholds decide pass/fail. */
+export const PerfThresholds = z.object({
+  p95Ms: z.number().positive().default(500),
+  errorRatePct: z.number().min(0).max(100).default(1),
+  minRps: z.number().min(0).optional(),
+});
+export const PerfTestDefinition = z.object({
+  kind: z.literal("perf"),
+  steps: z.array(ApiStep).min(1),
+  virtualUsers: z.number().int().min(1).max(200).default(10),
+  durationSec: z.number().min(1).max(600).default(30),
+  rampUpSec: z.number().min(0).max(300).default(0),
+  thinkTimeMs: z.number().int().min(0).max(60_000).default(0),
+  thresholds: PerfThresholds.default({ p95Ms: 500, errorRatePct: 1 }),
+});
+export type PerfTestDefinition = z.infer<typeof PerfTestDefinition>;
+
 /** Accessibility check: optional setup steps (e.g. sign in), then an axe-core WCAG scan of each page. */
 export const A11yTestDefinition = z.object({
   kind: z.literal("a11y"),
@@ -200,6 +217,7 @@ export const TestDefinition = z.discriminatedUnion("kind", [
   ApiTestDefinition,
   UiTestDefinition,
   A11yTestDefinition,
+  PerfTestDefinition,
   ManualTestDefinition,
 ]);
 export type TestDefinition = z.infer<typeof TestDefinition>;

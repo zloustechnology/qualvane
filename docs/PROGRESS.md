@@ -57,3 +57,11 @@ Known gaps / next:
 - `Platform.checkAccessibility` (API `POST /v1/projects/:id/accessibility`, MCP `check_accessibility`, CLI `qualvane a11y`, console form) returns violations now and saves a draft regression test.
 - Demo bank: `bugs.a11yBarriers` puts an image without alt text, an unnamed button and low-contrast text on the accounts page.
 - Gaps: no keyboard-only/focus-order checks yet (axe covers static rules); screen reader testing stays manual.
+
+## 2026-12-20: M9 API performance checks
+
+- `packages/runner/src/perf.ts`: virtual users repeat an API flow for a duration (ramp-up, think time), lean requests (no bodies stored), per-step and overall p50/p90/p95/p99, error rate, throughput; thresholds decide pass/fail.
+- New test kind `perf`; runs execute it without retries; triage: every request failing (e.g. bad credentials, unreachable) = environment, missed threshold = product defect with the numbers. Export writes k6 scripts (`-e BASE_URL -e AUTH`).
+- `Platform.checkPerformance` from an existing API case (API, MCP `check_performance`, CLI `qualvane perf`, console form). Caps: 200 users, 600 s.
+- Demo bank: `bugs.slowAccounts` adds 250 ms to `GET /accounts`.
+- Gaps: single load generator process (fine to ~200 users); distributed load and browser-level (Web Vitals) perf come later.

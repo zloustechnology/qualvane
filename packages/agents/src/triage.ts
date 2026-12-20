@@ -41,6 +41,23 @@ export function triageByRules(input: TriageInput): TriageDecision {
       reason: `Could not reach the system under test (${last.error.split(" (")[0]}).`,
     };
   }
+  if (input.testCase.definition?.kind === "perf") {
+    if (last?.error) {
+      return {
+        category: "environment",
+        reason: `Load test could not run: ${last.error.replace(/^PerfError: /, "")}.`,
+      };
+    }
+    const misses = input.logs.flatMap((l) =>
+      l.assertions
+        .filter((a) => !a.ok)
+        .map(
+          (a) =>
+            `${l.request.url === l.step ? "" : `${l.request.url} `}${a.name} (got ${JSON.stringify(a.actual)})`,
+        ),
+    );
+    return { category: "product_defect", reason: `Performance below target: ${misses.join("; ")}.` };
+  }
   if (input.testCase.definition?.kind === "a11y" && input.status === "failed") {
     const rules = input.logs.flatMap((l) =>
       l.assertions.filter((a) => !a.ok).map((a) => a.name.split(" ")[0]),

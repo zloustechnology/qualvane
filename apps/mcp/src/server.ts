@@ -420,6 +420,31 @@ export function createMcpServer(platform: Platform, ctx: OrgContext): McpServer 
   );
 
   server.registerTool(
+    "check_performance",
+    {
+      description:
+        "Load-test an API flow (an existing API test case, or steps) with N virtual users for a duration; reports p50/p95/p99, error rate and throughput against thresholds and saves a draft performance test. Only use against environments you may load.",
+      inputSchema: {
+        projectId: z.string(),
+        fromTestCaseId: z.string().optional(),
+        virtualUsers: z.number().int().min(1).max(200).optional(),
+        durationSec: z.number().min(1).max(600).optional(),
+        p95Ms: z.number().positive().optional(),
+        errorRatePct: z.number().min(0).max(100).optional(),
+        targetUrl: z.string().optional(),
+        authHeader: z.string().optional(),
+      },
+    },
+    (a) =>
+      safe(() =>
+        platform.checkPerformance(ctx, a.projectId, {
+          ...a,
+          thresholds: { p95Ms: a.p95Ms, errorRatePct: a.errorRatePct },
+        }),
+      ),
+  );
+
+  server.registerTool(
     "check_accessibility",
     {
       description:

@@ -19,6 +19,8 @@ import {
   NotFoundError,
   type OrgContext,
   openDb,
+  PerfTestDefinition,
+  PerfThresholds,
   type Project,
   type Requirement,
   type RequirementReview,
@@ -26,6 +28,7 @@ import {
   type RunResult,
   requireScope,
   SecretBox,
+  sha256,
   type TestCase,
   type UiStep,
   ValidationError,
@@ -46,10 +49,13 @@ import {
   type ExecuteResult,
   executeA11yTest,
   executeApiTest,
+  executePerfTest,
   executeUiTest,
+  exportK6Tests,
   exportTests,
   exportUiTests,
   launchBrowser,
+  type PerfMetrics,
   performStep,
   snapshot,
 } from "@qualvane/runner";
@@ -285,6 +291,8 @@ export class Platform {
               });
             case "a11y":
               return executeA11yTest(def, { baseUrl: targetUrl, browser: browser! });
+            case "perf":
+              return executePerfTest(def, { baseUrl: targetUrl, headers });
             default:
               return executeApiTest(def, { baseUrl: targetUrl, headers });
           }
@@ -292,7 +300,8 @@ export class Platform {
         let r = await exec();
         let attempts = 1;
         let retryStatus: "passed" | "failed" | "error" | null = null;
-        if (r.status !== "passed" && input.retryFailures !== false) {
+        // Load tests are not retried: a rerun doubles the load and hides real slowness.
+        if (r.status !== "passed" && input.retryFailures !== false && def.kind !== "perf") {
           const again = await exec();
           attempts = 2;
           retryStatus = again.status === "skipped" ? null : again.status;
@@ -434,10 +443,84 @@ export class Platform {
     const approved = await this.core.testCases.list(ctx, { projectId, status: "approved" });
     const api = approved.filter((c) => c.definition.kind === "api");
     const ui = approved.filter((c) => c.definition.kind === "ui" || c.definition.kind === "a11y");
-    if (api.length + ui.length === 0) throw new ValidationError("no approved automated test cases to export");
+    const perf = approved.filter((c) => c.definition.kind === "perf");
+    if (api.length + ui.length + perf.length === 0)
+      throw new ValidationError("no approved automated test cases to export");
     const files = api.length ? await exportTests(api, outDir) : [];
     if (ui.length) files.push(...(await exportUiTests(ui, `${outDir}/ui`)));
+    if (perf.length) files.push(...exportK6Tests(perf, `${outDir}/perf`));
     return files;
+  }
+
+  /**
+   * Load-tests an API flow (from an existing API test case, or given steps) and saves a draft perf test.
+   * Only run against environments you are allowed to load; virtual users and duration are capped.
+   */
+  async checkPerformance(
+    ctx: OrgContext,
+    projectId: string,
+    input: {
+      fromTestCaseId?: string | undefined;
+      steps?: unknown[] | undefined;
+      virtualUsers?: number | undefined;
+      durationSec?: number | undefined;
+      rampUpSec?: number | undefined;
+      thresholds?:
+        | { p95Ms?: number | undefined; errorRatePct?: number | undefined; minRps?: number | undefined }
+        | undefined;
+      targetUrl?: string | undefined;
+      authHeader?: string | undefined;
+    },
+  ): Promise<{ status: string; metrics: PerfMetrics; testCase: TestCase | null }> {
+    requireScope(ctx, "run");
+    const project = await this.core.projects.get(ctx, projectId);
+    const baseUrl = input.targetUrl ?? project.baseUrl;
+    if (!baseUrl) throw new ValidationError("no targetUrl given and the project has no baseUrl");
+    let steps = input.steps;
+    let title = "custom flow";
+    if (input.fromTestCaseId) {
+      const src = await this.core.testCases.get(ctx, input.fromTestCaseId);
+      if (src.definition.kind !== "api") throw new ValidationError("fromTestCaseId must be an API test case");
+      steps = src.definition.steps;
+      title = src.title;
+    }
+    if (!steps?.length) throw new ValidationError("give fromTestCaseId or steps");
+    const def = PerfTestDefinition.parse({
+      kind: "perf",
+      steps,
+      ...(input.virtualUsers ? { virtualUsers: input.virtualUsers } : {}),
+      ...(input.durationSec ? { durationSec: input.durationSec } : {}),
+      ...(input.rampUpSec ? { rampUpSec: input.rampUpSec } : {}),
+      thresholds: PerfThresholds.parse(input.thresholds ?? {}),
+    });
+    const r = await executePerfTest(def, {
+      baseUrl,
+      headers: input.authHeader ? { authorization: input.authHeader } : {},
+    });
+    const [tc] = await this.core.testCases.createMany(ctx, [
+      {
+        projectId,
+        requirementId: null,
+        title: `Load: ${title} (${def.virtualUsers} users, p95 <= ${def.thresholds.p95Ms} ms)`.slice(0, 200),
+        intent: `Under ${def.virtualUsers} concurrent users for ${def.durationSec}s, p95 stays at or below ${def.thresholds.p95Ms} ms and errors at or below ${def.thresholds.errorRatePct}%.`,
+        type: "performance",
+        priority: "p2",
+        tags: ["perf", "load"],
+        definition: def,
+        origin: "manual",
+        dedupeKey: `perf:${sha256(JSON.stringify(def)).slice(0, 16)}`,
+      },
+    ]);
+    await this.core.evidence.append(ctx, "ai.decision", tc?.id ?? projectId, {
+      decision: "performance.checked",
+      projectId,
+      status: r.status,
+      metrics: {
+        ...r.metrics,
+        steps: r.metrics.steps.map((x) => ({ step: x.step, p95: x.p95, errors: x.errors })),
+      },
+    });
+    return { status: r.status, metrics: r.metrics, testCase: tc ?? null };
   }
 
   /**

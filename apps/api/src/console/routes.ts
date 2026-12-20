@@ -196,6 +196,18 @@ export function createConsole(platform: Platform): Hono<Env> {
           <label>Start page</label><input name="startPath" value="/" placeholder="/login">
           <p><button>Explore and record test</button></p></form>
 
+        ${
+          approved.some((x) => x.definition.kind === "api")
+            ? html`<form method="post" action="/console/projects/${p.id}/performance" class="card"><div class="eyebrow">Load-test an API flow</div>
+          <label>Flow</label><select name="fromTestCaseId">${approved.filter((x) => x.definition.kind === "api").map((x) => html`<option value="${x.id}">${x.title}</option>`)}</select>
+          <div class="grid g4"><div><label>Users</label><input name="virtualUsers" type="number" value="10" min="1" max="200"></div>
+          <div><label>Seconds</label><input name="durationSec" type="number" value="20" min="1" max="600"></div>
+          <div><label>p95 target (ms)</label><input name="p95Ms" type="number" value="500" min="1"></div>
+          <div><label>Max errors (%)</label><input name="errorRatePct" type="number" value="1" min="0" max="100" step="0.1"></div></div>
+          <label>Authorization header for the target (not stored)</label><input name="authHeader" type="password" autocomplete="off" placeholder="Bearer ...">
+          <p><button>Run load test</button></p></form>`
+            : ""
+        }
         <form method="post" action="/console/projects/${p.id}/accessibility" class="card"><div class="eyebrow">Check accessibility (WCAG 2.2 AA)</div>
           <label>Pages, one per line</label><textarea name="pages" rows="2" required placeholder="/
 /login"></textarea>
@@ -327,6 +339,20 @@ export function createConsole(platform: Platform): Hono<Env> {
   app.post("/requirements/:id/review", async (c) => {
     await platform.reviewRequirement(c.var.ctx, c.req.param("id"));
     return c.redirect(`/console/requirements/${c.req.param("id")}`);
+  });
+  app.post("/projects/:id/performance", async (c) => {
+    const b = await c.req.parseBody();
+    const num = (v: unknown) => (opt(v) === undefined ? undefined : Number(v));
+    const r = await platform.checkPerformance(c.var.ctx, c.req.param("id"), {
+      fromTestCaseId: str(b.fromTestCaseId),
+      virtualUsers: num(b.virtualUsers),
+      durationSec: num(b.durationSec),
+      thresholds: { p95Ms: num(b.p95Ms), errorRatePct: num(b.errorRatePct) },
+      authHeader: opt(b.authHeader),
+    });
+    const m = r.metrics;
+    const msg = `Load test ${r.status}: ${m.requests} requests (${m.rps}/s), p95 ${m.p95} ms, errors ${m.errorRatePct}%. A draft performance test was added below.`;
+    return c.redirect(`/console/projects/${c.req.param("id")}?m=${encodeURIComponent(msg)}`);
   });
   app.post("/projects/:id/accessibility", async (c) => {
     const b = await c.req.parseBody();
