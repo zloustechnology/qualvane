@@ -67,6 +67,53 @@ describe("console", () => {
     expect(await (await get(projectPath)).text()).not.toContain("Safe mode: read-only");
   });
 
+  it("guides project setup and applies a requirement rewrite", async () => {
+    const created = await post("/console/projects", { name: "SelfRealty" });
+    const projectPath = created.headers.get("location")!;
+    const projectId = projectPath.split("/").pop()!;
+    let page = await (await get(projectPath)).text();
+    expect(page).toContain("Set up this project · 0 of 6 done");
+    expect(page).toContain("<strong>Next:</strong> Tell us where the app runs");
+
+    await post(`/console/projects/${projectId}/settings`, {
+      name: "SelfRealty",
+      baseUrl: "http://localhost:8081",
+    });
+    page = await (await get(projectPath)).text();
+    expect(page).toContain("Testing http://localhost:8081");
+    expect(page).toContain("<strong>Next:</strong> Add what the app should do");
+
+    const r = await post("/console/requirements", {
+      projectId,
+      title: "As a buyer I can save a listing to my favourites",
+      description: "It should be quick.",
+    });
+    const reqPath = r.headers.get("location")!;
+    const before = await (await get(reqPath)).text();
+    const reviewId = /\/console\/reviews\/([^/]+)\/apply/.exec(before)![1]!;
+    const applied = await post(`/console/reviews/${reviewId}/apply`);
+    const flash = decodeURIComponent(applied.headers.get("location")!.split("?m=")[1]!);
+    expect(flash).toMatch(/^Rewrite applied\. Score (\d+) → (\d+)\/100\. Fill in the \[bracketed\] blanks/);
+    const [, from, to] = /Score (\d+) → (\d+)/.exec(flash)!;
+    expect(Number(to)).toBeGreaterThan(Number(from));
+    const after = await (await get(reqPath)).text();
+    expect(after).toContain(
+      "As a buyer, I want to save a listing to my favourites so that [business benefit].",
+    );
+    expect(after).toContain("Scenario: Happy path");
+
+    const reqId = reqPath.split("/").pop()!;
+    const saved = await post(`/console/requirements/${reqId}/edit`, {
+      title: "As a buyer I can save a listing to my favourites",
+      description:
+        "As a buyer, I want to save a listing to my favourites so that I can compare homes later.\nErrors: invalid input returns a field-level message.\nSecurity: only signed-in users may do this.\nPerformance: confirmation within 2 seconds. Accessibility: WCAG 2.2 AA.",
+      acceptanceCriteria:
+        "Scenario: Save\n  Given a buyer who is signed in\n  When they save a listing\n  Then it appears on their favourites page",
+    });
+    const savedFlash = decodeURIComponent(saved.headers.get("location")!.split("?m=")[1]!);
+    expect(savedFlash).toMatch(/^Saved\. Score \d+ → \d+\/100\.$/);
+  });
+
   it("walks the whole flow through the UI", async () => {
     const created = await post("/console/projects", {
       name: "Bank <script>alert(1)</script>",
@@ -87,7 +134,8 @@ describe("console", () => {
     });
     const reqPage = await (await get(r.headers.get("location")!)).text();
     expect(reqPage).toContain("Findings");
-    expect(reqPage).toMatch(/Accept criteria as draft tests/);
+    expect(reqPage).toMatch(/Create draft tests from these criteria/);
+    expect(reqPage).toContain("Apply rewrite and review again");
 
     await post(`/console/projects/${projectId}/generate`);
     await post(`/console/projects/${projectId}/approve-drafts`);

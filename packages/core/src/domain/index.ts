@@ -120,6 +120,16 @@ export const GherkinScenario = z.object({
 });
 export type GherkinScenario = z.infer<typeof GherkinScenario>;
 
+/** Plain-text Gherkin for acceptance criteria stored on a requirement. */
+export function gherkinText(scenarios: GherkinScenario[]): string {
+  return scenarios
+    .map(
+      (s) =>
+        `Scenario: ${s.title}\n  Given ${s.given.join("\n  And ")}\n  When ${s.when.join("\n  And ")}\n  Then ${s.then.join("\n  And ")}`,
+    )
+    .join("\n\n");
+}
+
 /** Structured output of the requirements review agent. */
 export const RequirementReviewOutput = z.object({
   score: z.number().int().min(0).max(100),
@@ -420,6 +430,7 @@ export const EvidenceKind = z.enum([
   "testcase.approved",
   "testcase.rejected",
   "requirement.reviewed",
+  "requirement.updated",
   "defect.created",
   "defect.transitioned",
   "ai.decision",

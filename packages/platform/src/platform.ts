@@ -15,6 +15,7 @@ import {
   checkReadOnly,
   createCoreServices,
   type Defect,
+  gherkinText,
   type LLM,
   ModelGateway,
   NotFoundError,
@@ -309,6 +310,53 @@ export class Platform {
       ai: true,
     });
     return review;
+  }
+
+  /**
+   * Edits a requirement (by a person) and reviews it again, so the score reflects the new text.
+   * Returns the new review and the score before the edit.
+   */
+  async updateRequirement(
+    ctx: OrgContext,
+    requirementId: string,
+    patch: { title?: string; description?: string; acceptanceCriteria?: string | null },
+    reason: "edited" | "rewrite_applied" = "edited",
+  ): Promise<{ requirement: Requirement; review: RequirementReview; previousScore: number | null }> {
+    const before = await this.core.requirements.get(ctx, requirementId);
+    const requirement = await this.core.requirements.update(ctx, requirementId, patch);
+    await this.core.evidence.append(ctx, "requirement.updated", requirementId, {
+      reason,
+      previousScore: before.latestScore,
+      changed: Object.keys(patch),
+      externalKey: before.externalKey,
+    });
+    const review = await this.reviewRequirement(ctx, requirementId);
+    return {
+      requirement: await this.core.requirements.get(ctx, requirementId),
+      review,
+      previousScore: before.latestScore,
+    };
+  }
+
+  /**
+   * Applies a review's proposed rewrite: the description becomes the proposed text and the acceptance
+   * criteria become its Given/When/Then scenarios. Then the requirement is reviewed again.
+   */
+  async applyRewrite(
+    ctx: OrgContext,
+    reviewId: string,
+  ): Promise<{ requirement: Requirement; review: RequirementReview; previousScore: number | null }> {
+    const rv = await this.core.requirements.getReview(ctx, reviewId);
+    if (!rv.proposedDescription.trim()) throw new ValidationError("this review has no proposed rewrite");
+    return this.updateRequirement(
+      ctx,
+      rv.requirementId,
+      {
+        description: rv.proposedDescription,
+        ...(rv.acceptanceCriteria.length ? { acceptanceCriteria: gherkinText(rv.acceptanceCriteria) } : {}),
+      },
+      "rewrite_applied",
+    );
   }
 
   /** Accepts the review's Given/When/Then criteria as draft test cases linked to the requirement. */

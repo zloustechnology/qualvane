@@ -78,6 +78,28 @@ export class RequirementService {
     return toReq(rows[0]!);
   }
 
+  /** Edits the text of a requirement. The score is cleared until it is reviewed again. */
+  async update(
+    ctx: OrgContext,
+    id: string,
+    patch: { title?: string; description?: string; acceptanceCriteria?: string | null },
+  ): Promise<Requirement> {
+    requireScope(ctx, "write");
+    const r = await this.get(ctx, id);
+    const rows = await this.db.query<Row>(
+      `UPDATE requirements SET title=$1, description=$2, acceptance_criteria=$3, latest_score=NULL
+       WHERE id=$4 AND org_id=$5 RETURNING *`,
+      [
+        (patch.title ?? r.title).slice(0, 500),
+        patch.description ?? r.description,
+        patch.acceptanceCriteria === undefined ? r.acceptanceCriteria : patch.acceptanceCriteria,
+        id,
+        ctx.orgId,
+      ],
+    );
+    return toReq(rows[0]!);
+  }
+
   async get(ctx: OrgContext, id: string): Promise<Requirement> {
     requireScope(ctx, "read");
     const rows = await this.db.query<Row>("SELECT * FROM requirements WHERE id=$1 AND org_id=$2", [

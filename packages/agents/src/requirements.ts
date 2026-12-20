@@ -204,7 +204,8 @@ export function heuristicReview(
       check: "non_functional",
       severity: "low",
       quote: "",
-      problem: "Accessibility is not mentioned (European Accessibility Act applies to banking services).",
+      problem:
+        "Accessibility is not mentioned (the European Accessibility Act applies to many consumer services).",
       suggestion: "Require WCAG 2.2 AA for the new screens.",
     });
   }
@@ -215,6 +216,30 @@ export function heuristicReview(
       quote: req.description.slice(0, 80),
       problem: "The description is too short to show the user goal and business value.",
       suggestion: "Use 'As a <role> I want <capability> so that <benefit>' and state the business outcome.",
+    });
+  }
+
+  // Blanks and assumptions left in the text (often from an applied rewrite) still need a person's answer.
+  const placeholders = [...new Set(text.match(/\[[^\]\n]{2,60}\]/g) ?? [])];
+  const blanks = placeholders.filter((p) => !/^\[assumption\]$/i.test(p));
+  if (blanks.length) {
+    findings.push({
+      check: "completeness",
+      severity: "high",
+      quote: blanks.slice(0, 3).join(" "),
+      problem: `The story still has ${blanks.length} blank${blanks.length === 1 ? "" : "s"} to fill in: ${blanks.join(", ")}.`,
+      suggestion: "Replace each [ ] blank with the real answer, then review again.",
+    });
+  }
+  const assumptions = (text.match(/\[assumption\]/gi) ?? []).length;
+  if (assumptions) {
+    findings.push({
+      check: "clarity",
+      severity: "medium",
+      quote: "[assumption]",
+      problem: `${assumptions} value${assumptions === 1 ? " is" : "s are"} marked [assumption] and not confirmed.`,
+      suggestion:
+        "Confirm or correct each assumed value with the business owner and remove the [assumption] mark.",
     });
   }
 
@@ -249,21 +274,36 @@ export function heuristicReview(
   const weights: Record<Severity, number> = { critical: 20, high: 12, medium: 6, low: 2 };
   const score = Math.max(5, 100 - findings.reduce((s, f) => s + weights[f.severity], 0));
 
-  const subject = req.title.replace(/^as an? [^,]+?,?\s*i (want to|can)\s*/i, "").trim() || req.title;
+  // Keep the author's own role, goal and benefit where the story states them.
+  const storyRole = /\bas an? ([^,]+?),?\s+i (?:want to|want|can|need to|should be able to)\b/i.exec(
+    `${req.title} ${req.description}`,
+  )?.[1];
+  const role = storyRole?.trim().toLowerCase() || "user";
+  const actor = /^(an?|the) /.test(role) ? role : `${/^[aeio]|^u(?!s)/.test(role) ? "an" : "a"} ${role}`;
+  const benefit = /\bso that ([^.\n]+)/i.exec(`${req.title} ${req.description}`)?.[1]?.trim();
+  const subject = (
+    req.title.replace(/^as an? [^,]+?,?\s*i (?:want to|want|can|need to|should be able to)\s*/i, "").trim() ||
+    req.title
+  )
+    .replace(/\s+so that .*$/i, "")
+    .replace(/\bmy\b/gi, "their")
+    .replace(/\bme\b/gi, "them")
+    .replace(/[.\s]+$/, "")
+    .replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase());
   const criteria: GherkinScenario[] = [
     {
       title: "Happy path",
-      given: ["an authenticated customer with an active account"],
+      given: [`${actor} who is signed in`],
       when: [`they ${subject.toLowerCase()} with valid input`],
       then: [
         "the action succeeds",
-        "a confirmation with a reference id is shown",
-        "an audit record is written",
+        "the result is shown to them",
+        ...(money ? ["an audit record is written"] : []),
       ],
     },
     {
       title: "Invalid input is rejected",
-      given: ["an authenticated customer"],
+      given: [`${actor} who is signed in`],
       when: ["they submit a request with a missing or invalid field"],
       then: ["the request is rejected with a clear validation message", "nothing is changed"],
     },
@@ -278,7 +318,7 @@ export function heuristicReview(
     const text = r;
     criteria.push({
       title: `Rule from code: ${text.slice(0, 60)}`,
-      given: ["an authenticated customer"],
+      given: [`${actor} who is signed in`],
       when: ["they submit a request that breaks this rule"],
       then: [`the request is rejected: ${text}`, "nothing is changed"],
     });
@@ -287,7 +327,7 @@ export function heuristicReview(
     criteria.push(
       {
         title: "Non-positive amounts are rejected",
-        given: ["an authenticated customer with an active account"],
+        given: [`${actor} who is signed in`],
         when: ["they submit an amount of 0 or less"],
         then: ["the request is rejected", "no money moves"],
       },
@@ -312,12 +352,12 @@ export function heuristicReview(
             : "Not ready: key behaviour, limits and acceptance criteria are missing.",
     findings,
     proposedDescription: [
-      `As an authenticated customer, I want to ${subject.toLowerCase()} so that [business benefit].`,
+      `As ${actor}, I want to ${subject.replace(/\btheir\b/gi, "my").replace(/\bthem\b/gi, "me")} so that ${benefit ?? "[business benefit]"}.`,
       money
         ? "Limits: 0.01 to 10,000 EUR per transaction, 25,000 EUR per day [assumption]. Supported currencies: EUR [assumption]. Amounts are rounded to 2 decimals."
         : "",
       "Errors: invalid input returns a field-level message; downstream failures show a retry message and nothing is changed.",
-      "Security: only the account owner may perform this action; requests without a valid session are refused.",
+      "Security: only signed-in users allowed to do this may perform it; requests without a valid session are refused.",
       money ? "Audit: every attempt is recorded with user, amount, accounts, result and timestamp." : "",
       "Performance: confirmation within 2 seconds at p95. Accessibility: WCAG 2.2 AA.",
       endpoints.length ? `Affected in code: ${endpoints.slice(0, 5).join("; ")}.` : "",

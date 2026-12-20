@@ -127,3 +127,8 @@ Mobile/desktop drivers, performance and accessibility agents, DAST, production d
 ### M16 — Safe mode for apps on real data
 
 - [x] Per-project read-only safe mode: runs skip data-changing tests, the browser blocks writes (sign-in allowed), AI explorer, load test and security scan stay read-only; evidence on every change; console toggle, API and MCP `set_safe_mode`
+
+### M17 — Guided setup and requirement editing
+
+- [x] Project setup guide (ordered steps, next step highlighted, links to where to act), project settings form
+- [x] Apply a review's rewrite to the requirement, edit requirements in the console, re-review on every change with "Score A → B"; blanks and [assumption] marks count against the score

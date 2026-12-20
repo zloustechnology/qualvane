@@ -238,3 +238,30 @@ describe("knowledge", () => {
     expect(bundle.tables.repos?.length).toBe(2);
   });
 });
+
+describe("requirement rewrites", () => {
+  it("applies a rewrite, re-scores it and records evidence", async () => {
+    const p = await Platform.create({ evidenceSigningKey: "k", llm: createOfflineLLM() });
+    try {
+      const org = await p.core.orgs.createOrg("R");
+      const ctx: OrgContext = { orgId: org.id, actor: "user:x", scopes: ["admin"] };
+      const project = await p.createProject(ctx, { name: "App" });
+      const req = await p.core.requirements.create(ctx, {
+        projectId: project.id,
+        title: "Search homes",
+        description: "Fast and easy.",
+      });
+      const rv = await p.reviewRequirement(ctx, req.id);
+      const r = await p.applyRewrite(ctx, rv.id);
+      expect(r.previousScore).toBe(rv.score);
+      expect(r.review.score).toBeGreaterThan(rv.score);
+      expect(r.requirement.description).toBe(rv.proposedDescription);
+      expect(r.requirement.acceptanceCriteria).toContain("Scenario: Happy path");
+      expect(r.requirement.latestScore).toBe(r.review.score);
+      const kinds = (await p.core.evidence.list(ctx, { subjectId: req.id })).map((e) => e.kind);
+      expect(kinds).toEqual(["requirement.reviewed", "requirement.updated", "requirement.reviewed"]);
+    } finally {
+      await p.close();
+    }
+  });
+});
