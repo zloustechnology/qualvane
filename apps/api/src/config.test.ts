@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkProductionEnv, databaseUrlFromEnv } from "./config.js";
+import { checkProductionEnv, databaseUrlFromEnv, listenHost } from "./config.js";
 
 const strong = "x".repeat(40);
 
@@ -39,5 +39,11 @@ describe("config from env", () => {
         SECRETS_KEY: `${strong}y`,
       }),
     ).not.toThrow();
+  });
+
+  it("listens only on this computer unless in production or told otherwise", () => {
+    expect(listenHost({})).toBe("127.0.0.1");
+    expect(listenHost({ NODE_ENV: "production" })).toBe("0.0.0.0");
+    expect(listenHost({ HOST: "0.0.0.0" })).toBe("0.0.0.0");
   });
 });

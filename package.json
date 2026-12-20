@@ -12,7 +12,8 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "local": "pnpm --filter @qualvane/api start"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
