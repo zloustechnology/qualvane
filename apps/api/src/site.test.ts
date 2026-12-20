@@ -23,6 +23,7 @@ describe("public site and health", () => {
       expect(page).toContain(BRAND.tagline);
       expect(page).toContain('<link rel="canonical" href="https://qualvane.com">');
       expect(page).not.toContain("mailto:"); // no contact address configured
+      expect(page.match(/href="\/console\/login"/g)?.length).toBe(1); // one sign-in button, in the header
       expect(res.headers.get("content-security-policy")).toContain("script-src 'none'");
       expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
