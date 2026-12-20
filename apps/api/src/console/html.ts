@@ -36,7 +36,7 @@ const CSS = `
 :root{--paper:${c.paper};--surface:${c.surface};--ink:${c.ink};--muted:${c.muted};--line:${c.line};--teal:${c.teal};--on-teal:${c.onTeal};--amber:${c.amber};--ink-deep:${c.inkDeep};--mist:${c.mist};--pass:${c.pass};--fail:${c.fail};--warn:${c.warn};--info:${c.info}}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif}
 a{color:var(--teal)}header{background:var(--ink-deep);color:var(--paper);display:flex;align-items:center;gap:32px;padding:12px 32px}
-header img{height:36px}header nav a{color:var(--paper);text-decoration:none;margin-right:20px;font-weight:500}header nav a:hover{text-decoration:underline}
+header img{height:44px;display:block}header nav a{color:var(--paper);text-decoration:none;margin-right:20px;font-weight:500}header nav a:hover{text-decoration:underline}
 header .tag{margin-left:auto;color:#9DB0AE;font-size:13px}
 main{max-width:1200px;margin:0 auto;padding:32px}h1{font-size:40px;line-height:1.1;font-weight:600;margin:0 0 8px}h2{font-size:28px;font-weight:600;margin:32px 0 12px}
 .eyebrow{font:500 12px "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}

@@ -48,7 +48,7 @@ export function landingPage(
 *{box-sizing:border-box}body{margin:0;background:${c.paper};color:${c.ink};font:17px/1.6 "IBM Plex Sans",system-ui,sans-serif}
 a{color:${c.teal}}.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 header{background:${c.inkDeep};color:${c.paper}}header .wrap{display:flex;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:16px}
-header img{height:40px}header a.btn{background:${c.teal};color:${c.onTeal};padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600}
+header img{height:56px;display:block}@media(max-width:600px){header img{height:44px}}header a.btn{background:${c.teal};color:${c.onTeal};padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600}
 .hero{background:${c.inkDeep};color:${c.paper};padding:72px 0 96px}.hero h1{font-size:clamp(36px,6vw,64px);line-height:1.08;margin:0 0 20px;max-width:14ch}
 .hero p{font-size:20px;max-width:46ch;color:#C9D6D3;margin:0 0 32px}.hero .eyebrow{color:${c.amber};text-transform:uppercase;letter-spacing:.12em;font-size:13px;font-weight:600}
 .cta{display:inline-block;background:${c.amber};color:${c.ink};padding:14px 24px;border-radius:999px;font-weight:700;text-decoration:none;margin-right:12px}
@@ -63,9 +63,9 @@ footer{padding:32px 0;color:${c.muted};font-size:14px;border-top:1px solid ${c.l
 <div class="hero"><div class="wrap"><div class="eyebrow">${esc(BRAND.descriptor)}</div>
 <h1>${esc(BRAND.tagline)}.</h1>
 <p>Your teams and their coding agents ship faster than ever. ${esc(BRAND.name)} checks every story, change and release, and keeps the evidence, so speed never costs you quality or an audit.</p>
-${opts.contactEmail ? `<a class="cta" href="mailto:${esc(opts.contactEmail)}?subject=${encodeURIComponent(`${BRAND.name} early access`)}">Request early access</a>` : ""}<a class="cta ${opts.contactEmail ? "ghost" : ""}" href="/console/login">Sign in</a></div></div>
+${opts.contactEmail ? `<a class="cta" href="mailto:${esc(opts.contactEmail)}?subject=${encodeURIComponent(`${BRAND.name} early access`)}">Request early access</a><a class="cta ghost" href="#how">See how it works</a>` : `<a class="cta" href="#how">See how it works</a>`}</div></div>
 <section><div class="wrap"><h2>One platform from requirement to release</h2><div class="grid">${features}</div></div></section>
-<section class="band"><div class="wrap"><h2>Built for agents and people</h2>
+<section class="band" id="how"><div class="wrap"><h2>Built for agents and people</h2>
 <ol><li>Coding agents call ${esc(BRAND.name)} over MCP to verify a change before they open a pull request.</li>
 <li>QA leads review and approve what the agents wrote, in the console or in Jira.</li>
 <li>Every release carries a signed record of what was tested, what failed and who approved it.</li></ol></div></section>
