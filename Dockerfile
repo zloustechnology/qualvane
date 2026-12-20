@@ -42,7 +42,10 @@ COPY apps apps
 COPY packages packages
 COPY examples examples
 
-RUN mkdir -p /data && chown node:node /data
+# Amazon RDS certificate bundle, so the app can verify the database's TLS certificate (DATABASE_CA_FILE).
+ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /opt/rds/global-bundle.pem
+
+RUN chmod 755 /opt/rds && chmod 644 /opt/rds/global-bundle.pem && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

@@ -109,3 +109,14 @@ Known gaps / next:
 - Verified locally: image builds (without Chromium, Debian mirrors are blocked in this sandbox), starts, `/ready` ok, setup with token works, shutdown in 0.1 s.
 - `docs/DEPLOYMENT.md`: env vars, hosting options (container + managed Postgres recommended; all-Vercel later), DNS for both domains, go-live checklist.
 - Gaps: not deployed yet (needs a hosting choice, a Postgres database and production secrets).
+
+## 2026-12-20: IP allowlists, private hosts, tenant moves, AWS
+
+- Per-organization IP allowlist (`orgs.ip_allowlist`, migration 0008): enforced on the API, MCP keys and console (login, invite accept, every request). Team page "Network access" with lockout protection; `GET/PUT /v1/org/ip-allowlist`; evidence on every change. Host-wide `QUALVANE_IP_ALLOWLIST`. Client IP from the socket, `X-Forwarded-For` only for `QUALVANE_TRUSTED_PROXY_HOPS` proxies.
+- Team page: API key create/revoke (shown once). Keys are now `qvk_...`.
+- Tenant export/import (`packages/platform/src/tenant.ts`, admin CLI `apps/api/src/admin.ts`): encrypted bundle, credentials re-encrypted with the target key, evidence chain verified and re-signed, `tenant.imported` evidence, purge on the source.
+- Production guards: refuses to start without Postgres and strong, distinct keys; no bootstrap key in logs; Postgres over verified TLS (`DATABASE_CA_FILE`, RDS bundle in the image); migrations under an advisory lock (safe with several tasks).
+- AWS as Terraform (`infra/aws`): host module (VPC, ALB + ACM, ECS Fargate web/worker, RDS, Secrets Manager, logs), shared env (both domains, ECR, GitHub OIDC deploy role), private single-tenant example. `deploy.yml` workflow deploys from CI after the repo variables are set. CI image smoke test now runs in production mode against Postgres.
+- Try it: `docs/DEPLOYMENT.md` sections "Go-live, step by step", "Restricting access" and "Moving a customer to a private host".
+- Verified: `pnpm check` green; tenant move CLI between two databases with different keys; image in production mode against Postgres 16; `terraform validate` for both envs (not applied, no AWS account yet).
+- Gaps: no AWS WAF or rate limiting yet; worker does not autoscale; tenant move needs a short write freeze (no live replication); admin CLI on ECS needs ECS Exec or a one-off task.

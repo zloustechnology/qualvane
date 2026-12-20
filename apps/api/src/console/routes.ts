@@ -10,6 +10,7 @@ import {
 import type { Platform } from "@qualvane/platform";
 import { Hono } from "hono";
 import { z } from "zod";
+import type { NetOptions } from "../net.js";
 import { type ConsoleEnv, type LoginLimiter, mountAuth } from "./auth.js";
 import { esc, html, layout, type Raw, raw, scoreBadge, statusBadge } from "./html.js";
 import { mountTeam } from "./team.js";
@@ -28,7 +29,7 @@ const opt = (v: unknown) => str(v) || undefined;
  */
 export function createConsole(
   platform: Platform,
-  opts: { setupToken?: string | undefined; limiter?: LoginLimiter } = {},
+  opts: { setupToken?: string | undefined; limiter?: LoginLimiter } & NetOptions = {},
 ): Hono<Env> {
   const app = new Hono<Env>();
   const { core } = platform;
@@ -43,7 +44,7 @@ export function createConsole(
   });
 
   mountAuth(app, platform, opts);
-  mountTeam(app, platform);
+  mountTeam(app, platform, opts);
 
   app.onError((err, c) =>
     c.html(

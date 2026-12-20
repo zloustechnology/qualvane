@@ -5,10 +5,13 @@ import {
   CreateScheduleInput,
   DefectStatus,
   ForbiddenError,
+  ipAllowed,
   JobStatus,
   NotFoundError,
   type OrgContext,
+  parseAllowlist,
   Role,
+  requireScope,
   Severity,
   UiStep,
   ValidationError,
@@ -19,6 +22,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { createConsole } from "./console/routes.js";
+import { type NetOptions, requestIp } from "./net.js";
 import { createSite } from "./site.js";
 
 type Env = { Variables: { ctx: OrgContext } };
@@ -30,7 +34,7 @@ const RunInput = z.object({
   tag: z.string().optional(),
 });
 
-export interface AppOptions {
+export interface AppOptions extends NetOptions {
   /** Required to run first-time setup in the console when set (always set it in production). */
   setupToken?: string | undefined;
   /** Canonical public URL, e.g. https://qualvane.com. */
@@ -73,6 +77,16 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
     }),
   );
 
+  // Private hosts: only the customer's networks reach anything but the health probes.
+  const hostList = opts.hostIpAllowlist?.length ? parseAllowlist(opts.hostIpAllowlist) : null;
+  if (hostList) {
+    app.use("*", async (c, next) => {
+      if (c.req.path === "/health" || c.req.path === "/ready") return next();
+      if (!ipAllowed(requestIp(c, opts), hostList)) return c.text("Forbidden", 403);
+      await next();
+    });
+  }
+
   /** Liveness: the process is up. */
   app.get("/health", (c) => c.json({ ok: true, name: BRAND.name }));
   /** Readiness: the database answers. Load balancers should route only to ready instances. */
@@ -97,8 +111,34 @@ export function createApp(platform: Platform, opts: AppOptions = {}): Hono<Env> 
         ? await core.users.authenticateSession(key)
         : await core.orgs.authenticate(key);
     if (!ctx) return c.json({ error: "unauthorized" }, 401);
+    if (!ipAllowed(requestIp(c, opts), await core.orgs.getIpAllowlist(ctx.orgId))) {
+      return c.json(
+        { error: "ip_not_allowed", message: "Your organization does not allow access from this network" },
+        403,
+      );
+    }
     c.set("ctx", { orgId: ctx.orgId, actor: ctx.actor, scopes: ctx.scopes });
     await next();
+  });
+
+  app.get("/v1/org/ip-allowlist", async (c) => {
+    requireScope(c.var.ctx, "admin");
+    return c.json({ allowlist: await core.orgs.getIpAllowlist(c.var.ctx.orgId), yourIp: requestIp(c, opts) });
+  });
+  app.put("/v1/org/ip-allowlist", async (c) => {
+    const ctx = c.var.ctx;
+    requireScope(ctx, "admin");
+    const body = z.object({ allowlist: z.array(z.string()).max(200) }).parse(await c.req.json());
+    const list = parseAllowlist(body.allowlist);
+    if (list.length && !ipAllowed(requestIp(c, opts), list)) {
+      throw new ValidationError("the list must include your current IP, or you would lock yourself out");
+    }
+    const saved = await core.orgs.setIpAllowlist(ctx.orgId, list);
+    await core.evidence.append(ctx, "access.changed", ctx.orgId, {
+      action: "ip_allowlist.changed",
+      allowlist: saved,
+    });
+    return c.json({ allowlist: saved });
   });
 
   // People, roles, invites, AI budget

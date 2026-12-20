@@ -15,6 +15,11 @@ serve(
       setupToken: process.env.QUALVANE_SETUP_TOKEN || undefined,
       publicUrl: process.env.PUBLIC_URL || undefined,
       contactEmail: process.env.QUALVANE_CONTACT_EMAIL || undefined,
+      trustedProxyHops: Number(process.env.QUALVANE_TRUSTED_PROXY_HOPS ?? 0),
+      hostIpAllowlist: (process.env.QUALVANE_IP_ALLOWLIST ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
     }).fetch,
     port,
   },

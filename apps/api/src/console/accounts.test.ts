@@ -115,6 +115,28 @@ describe("console accounts", () => {
     expect(((await put.json()) as { budgetUsd: number | null }).budgetUsd).toBeNull();
   });
 
+  it("owners create and revoke API keys on the team page", async () => {
+    const owner = cookieOf(await form("/console/login", { email: "dana@acme.test", password: PW }));
+    const page = await (await form("/console/team/keys", { name: "ci", access: "run" }, owner)).text();
+    const key = /value="(qvk_[A-Za-z0-9_-]+)"/.exec(page)?.[1];
+    expect(key).toBeTruthy();
+    const ok = await app.request("/v1/projects", { headers: { authorization: `Bearer ${key}` } });
+    expect(ok.status).toBe(200);
+    const denied = await app.request("/v1/users", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ email: "x@acme.test", name: "X", password: PW, role: "qa" }),
+    });
+    expect(denied.status).toBe(403);
+    const team = await (await app.request("/console/team", { headers: { cookie: owner } })).text();
+    const id = /\/console\/team\/keys\/(key_[a-z0-9]+)\/revoke/.exec(team.slice(team.indexOf(">ci<")))?.[1];
+    expect(id).toBeTruthy();
+    await form(`/console/team/keys/${id}/revoke`, {}, owner);
+    expect((await app.request("/v1/projects", { headers: { authorization: `Bearer ${key}` } })).status).toBe(
+      401,
+    );
+  });
+
   it("locks out after five failed sign-ins", () => {
     let now = 0;
     const l = new LoginLimiter(() => now);

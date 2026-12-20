@@ -1,6 +1,16 @@
-import { BRAND, type OrgContext, ROLE_SCOPES, Role, WebhookEvent } from "@qualvane/core";
+import {
+  type ApiKeyScope,
+  BRAND,
+  ipAllowed,
+  type OrgContext,
+  parseAllowlist,
+  ROLE_SCOPES,
+  Role,
+  WebhookEvent,
+} from "@qualvane/core";
 import type { Platform } from "@qualvane/platform";
 import type { Hono } from "hono";
+import { type NetOptions, requestIp } from "../net.js";
 import type { ConsoleEnv } from "./auth.js";
 import { html, layout, type Raw } from "./html.js";
 
@@ -16,7 +26,7 @@ const ROLE_HELP: Record<Role, string> = {
 };
 
 /** Team page: people, roles, invites (link shown once), the monthly AI budget and your own password. */
-export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
+export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform, net: NetOptions = {}): void {
   const { core } = platform;
 
   const render = async (
@@ -24,6 +34,7 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
     me: ConsoleEnv["Variables"]["user"],
     flash?: string,
     extra?: Raw,
+    yourIp?: string | null,
   ) => {
     const admin = isAdmin(ctx);
     const [users, invites, usage, hooks] = await Promise.all([
@@ -32,6 +43,8 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
       core.users.llmUsage(ctx),
       platform.webhooks.list(ctx),
     ]);
+    const allowlist = await core.orgs.getIpAllowlist(ctx.orgId);
+    const keys = admin ? (await core.orgs.listApiKeys(ctx.orgId)).filter((k) => !k.revoked) : [];
     const activeHooks = hooks.filter((h) => h.enabled);
     const pending = invites.filter((i) => !i.acceptedAt && i.expiresAt > new Date().toISOString());
     const roleSelect = (name: string, current?: Role) =>
@@ -82,6 +95,35 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
           <input name="usd" type="number" min="0" step="0.01" value="${usage.budgetUsd ?? ""}"><p><button>Save cap</button></p></form>`
           : ""
       }
+      ${
+        admin
+          ? html`<h2>API keys</h2>
+          <p class="muted">For coding agents, CI and scripts (REST API and MCP). Give each its own key with the smallest scope it needs.</p>
+          ${
+            keys.length
+              ? html`<table><tr><th>Name</th><th>Scopes</th><th>Created</th><th></th></tr>${keys.map(
+                  (
+                    k,
+                  ) => html`<tr><td>${k.name}</td><td><code>${k.scopes.join(", ")}</code></td><td class="muted">${k.createdAt.slice(0, 10)}</td>
+                  <td><form class="inline" method="post" action="/console/team/keys/${k.id}/revoke"><button class="secondary">Revoke</button></form></td></tr>`,
+                )}</table>`
+              : ""
+          }
+          <form method="post" action="/console/team/keys" class="card"><div class="grid g2"><div><label>Name</label><input name="name" required placeholder="ci-pipeline"></div>
+          <div><label>Access</label><select name="access"><option value="run">read + run tests (CI, agents)</option><option value="write">read + write + run (agents that create tests)</option><option value="read">read only</option><option value="admin">admin</option></select></div></div>
+          <p><button>Create API key</button></p></form>`
+          : ""
+      }
+      <h2>Network access</h2>
+      <p class="muted">Limit the console, API and MCP to your organization's networks (office, VPN, CI runners). One IP or CIDR range per line. Empty means any network.${yourIp ? html` Your current IP: <code>${yourIp}</code>.` : ""}</p>
+      ${allowlist ? html`<p><b>Restricted to:</b> <code>${allowlist.join(", ")}</code></p>` : html`<p><b>Open to any network.</b></p>`}
+      ${
+        admin
+          ? html`<form method="post" action="/console/team/network" class="card"><label>Allowed networks</label>
+          <textarea name="allowlist" rows="4" placeholder="203.0.113.0/24&#10;198.51.100.7">${(allowlist ?? []).join("\n")}</textarea>
+          <p><button>Save network access</button></p></form>`
+          : ""
+      }
       <h2>Webhooks</h2>
       <p class="muted">We POST signed JSON to these URLs when events happen. Verify the <code>x-${BRAND.cliName}-signature</code> header (HMAC-SHA256 of <code>t.body</code>) with the secret shown when you add the webhook.</p>
       ${
@@ -111,7 +153,30 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
     );
   };
 
-  app.get("/team", async (c) => c.html(await render(c.var.ctx, c.var.user, c.req.query("m"))));
+  app.get("/team", async (c) =>
+    c.html(await render(c.var.ctx, c.var.user, c.req.query("m"), undefined, requestIp(c, net))),
+  );
+
+  app.post("/team/network", async (c) => {
+    const ctx = c.var.ctx;
+    if (!isAdmin(ctx)) return c.redirect("/console/team?m=Only admins can change network access.");
+    const lines = str((await c.req.parseBody()).allowlist).split(/[\s,]+/);
+    const list = parseAllowlist(lines);
+    const ip = requestIp(c, net);
+    if (list.length && !ipAllowed(ip, list)) {
+      return c.redirect(
+        `/console/team?m=${encodeURIComponent(`Not saved: the list must include your current IP (${ip ?? "unknown"}), or you would lock yourself out.`)}`,
+      );
+    }
+    const saved = await core.orgs.setIpAllowlist(ctx.orgId, list);
+    await core.evidence.append(ctx, "access.changed", ctx.orgId, {
+      action: "ip_allowlist.changed",
+      allowlist: saved,
+    });
+    return c.redirect(
+      `/console/team?m=${encodeURIComponent(saved ? "Network access restricted." : "Network access open to any network.")}`,
+    );
+  });
 
   app.post("/team/invite", async (c) => {
     const b = await c.req.parseBody();
@@ -134,6 +199,34 @@ export function mountTeam(app: Hono<ConsoleEnv>, platform: Platform): void {
       await core.users.setRole(c.var.ctx, id, Role.parse(str(b.role)));
     }
     return c.redirect("/console/team?m=Saved.");
+  });
+
+  app.post("/team/keys", async (c) => {
+    const ctx = c.var.ctx;
+    if (!isAdmin(ctx)) return c.redirect("/console/team?m=Only admins can create API keys.");
+    const b = await c.req.parseBody();
+    const access = str(b.access);
+    const scopes: ApiKeyScope[] =
+      access === "admin"
+        ? ["admin"]
+        : access === "write"
+          ? ["read", "write", "run"]
+          : access === "read"
+            ? ["read"]
+            : ["read", "run"];
+    const name = str(b.name).slice(0, 80) || "api-key";
+    const key = await core.orgs.createApiKey(ctx.orgId, name, scopes);
+    await core.evidence.append(ctx, "access.changed", key.id, { action: "apikey.created", name, scopes });
+    const box = html`<div class="card"><p><b>API key "${name}" created.</b> Copy it now; it is shown only once:</p>
+      <input readonly value="${key.key}"></div>`;
+    return c.html(await render(ctx, c.var.user, undefined, box));
+  });
+  app.post("/team/keys/:id/revoke", async (c) => {
+    const ctx = c.var.ctx;
+    if (!isAdmin(ctx)) return c.redirect("/console/team?m=Only admins can revoke API keys.");
+    await core.orgs.revokeApiKey(ctx.orgId, c.req.param("id"));
+    await core.evidence.append(ctx, "access.changed", c.req.param("id"), { action: "apikey.revoked" });
+    return c.redirect("/console/team?m=API key revoked.");
   });
 
   app.post("/team/webhooks", async (c) => {

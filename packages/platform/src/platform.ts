@@ -63,11 +63,14 @@ import { JOB_RUN, type RunJobPayload, Schedules, Webhooks, Worker } from "./auto
 import { ChangeReviews } from "./changes.js";
 import { DataSets } from "./datasets.js";
 import { SecurityScanner } from "./security.js";
+import { exportTenant, importTenant, type TenantBundle } from "./tenant.js";
 import { TrackerSync } from "./trackers.js";
 
 export interface PlatformConfig {
   databaseUrl?: string | undefined;
   dataDir?: string | undefined;
+  /** PEM CA bundle for TLS to Postgres. */
+  databaseCa?: string | undefined;
   evidenceSigningKey: string;
   /** Key for sealing integration credentials. Defaults to the evidence key (set both in production). */
   secretsKey?: string | undefined;
@@ -133,6 +136,38 @@ export class Platform {
     );
   }
 
+  /**
+   * Exports one org for a move to another host (e.g. shared to private). Checks the audit trail
+   * first. Ops-only: there is deliberately no API route, run it with the admin CLI.
+   */
+  async exportTenant(orgId: string): Promise<TenantBundle> {
+    const v = await this.core.evidence.verify({ orgId, actor: "system:export", scopes: ["admin"] });
+    if (!v.valid) throw new ValidationError(`audit trail is broken at ${v.brokenAt?.seq}; fix before moving`);
+    return exportTenant(this.core.db, this.box, orgId, { count: v.count, headHash: v.headHash });
+  }
+
+  /** Imports a bundle, re-seals secrets and re-signs the audit trail with this host's keys, then records the move. */
+  async importTenant(
+    bundle: TenantBundle,
+  ): Promise<{ counts: Record<string, number>; evidence: { count: number; headHash: string } }> {
+    const counts = await importTenant(this.core.db, this.box, bundle);
+    const ev = await this.core.evidence.resignImported(bundle.orgId);
+    if (ev.headHash !== bundle.evidence.headHash || ev.count !== bundle.evidence.count) {
+      throw new Error("imported audit trail differs from the exported one");
+    }
+    await this.core.evidence.append(
+      { orgId: bundle.orgId, actor: "system:import", scopes: ["admin"] },
+      "tenant.imported",
+      bundle.orgId,
+      {
+        exportedAt: bundle.exportedAt,
+        sourceHeadHash: bundle.evidence.headHash,
+        records: counts,
+      },
+    );
+    return { counts, evidence: ev };
+  }
+
   /** A background worker for schedules, queued runs and webhook deliveries. Call start() or tick(). */
   createWorker(opts: { id?: string } = {}): Worker {
     return new Worker(this, this.box, opts);
@@ -154,7 +189,7 @@ export class Platform {
   }
 
   static async create(cfg: PlatformConfig): Promise<Platform> {
-    const db = await openDb({ url: cfg.databaseUrl, dataDir: cfg.dataDir });
+    const db = await openDb({ url: cfg.databaseUrl, dataDir: cfg.dataDir, ca: cfg.databaseCa });
     const core = createCoreServices(db, { evidenceSigningKey: cfg.evidenceSigningKey });
     return new Platform(core, new ModelGateway(cfg.llm, db), cfg);
   }

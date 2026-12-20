@@ -5,3 +5,8 @@ dist
 .data
 out
 coverage
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
